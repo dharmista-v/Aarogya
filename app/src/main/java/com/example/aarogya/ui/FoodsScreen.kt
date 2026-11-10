@@ -195,7 +195,7 @@ private fun FoodListRow(e: FoodEntry, selecting: Boolean, selected: Boolean, onC
                 }
                 val status = e.statusLabel()
                 Text(
-                    status ?: listOfNotNull(e.meal.label, e.grams?.let { "${it.roundToInt()} g" }).joinToString(" · "),
+                    status ?: listOfNotNull(e.meal.label, e.grams?.let { "${it.roundToInt()} g" }, e.macros?.short()).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = when (e.status) {
                         FoodStatus.FAILED -> MaterialTheme.colorScheme.error

@@ -113,6 +113,7 @@ private fun AppRoot(vm: MainViewModel) {
         }
     }
     val dayUi by vm.dayUi.collectAsStateWithLifecycle()
+    val nutrientFill by vm.nutrientFill.collectAsStateWithLifecycle()
     val trends by vm.trends.collectAsStateWithLifecycle()
     val whoop by vm.whoop.collectAsStateWithLifecycle()
 
@@ -172,6 +173,8 @@ private fun AppRoot(vm: MainViewModel) {
                             onEditFood = editFood,
                             onUsePhoneZone = { vm.setTimeZone(java.time.ZoneId.systemDefault().id) },
                             onDeleteBurn = { vm.deleteBurn(it) },
+                            nutrientFill = nutrientFill?.takeIf { it.day == ui.day },
+                            onFillNutrients = if (vm.canFillNutrients) ({ vm.fillNutrients(ui.day) }) else null,
                         )
                     }
                     Tab.FOODS -> allFoods?.let { foods ->
@@ -215,6 +218,9 @@ private fun AppRoot(vm: MainViewModel) {
                 onApply = vm::applySuggestions,
                 derive = vm::deriveLocally,
                 servingFood = vm.foodDb.match(entry.name),
+                isCommon = vm.isCommon(entry.name),
+                onSaveCommon = { vm.saveCommon(it) },
+                onRemoveCommon = { vm.removeCommon(it) },
             ) { sheet = Sheet.NONE }
         } ?: run { sheet = Sheet.NONE }
         Sheet.NONE -> Unit

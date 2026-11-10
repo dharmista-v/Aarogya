@@ -69,6 +69,10 @@ fun EditFoodSheet(
     derive: suspend (String) -> FoodClassifier.Parsed,
     /** The table food this entry matches, if any, so its amount can be set in units ("2 tacos"). */
     servingFood: Food?,
+    /** Whether a common food with this name exists, and how to save/remove it. */
+    isCommon: Boolean = false,
+    onSaveCommon: ((FoodEntry) -> Unit)? = null,
+    onRemoveCommon: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable(entry.id) { mutableStateOf(entry.name) }
@@ -143,6 +147,7 @@ fun EditFoodSheet(
                         entry.copy(
                             name = newName, kcal = newKcal, grams = grams.toDoubleOrNull()?.takeIf { it > 0 }, meal = meal,
                             source = if (edited) "manual" else entry.source,
+                            macros = entry.macros?.rescaled(entry.kcal, newKcal),
                         )
                     )
                     onDismiss()
@@ -151,6 +156,24 @@ fun EditFoodSheet(
                 shape = RoundedCornerShape(16.dp),
             ) { Text("Save") }
 
+            // Save the food as it reads now (edited name/calories/amount) for one-tap logging later.
+            if (entry.status == FoodStatus.DONE && onSaveCommon != null) {
+                var common by rememberSaveable(entry.id) { mutableStateOf(isCommon) }
+                OutlinedButton(
+                    {
+                        if (common) onRemoveCommon?.invoke(name.trim().ifEmpty { entry.name })
+                        else {
+                            val newKcal = kcalValue ?: entry.kcal
+                            onSaveCommon(entry.copy(
+                                name = name.trim().ifEmpty { entry.name }, kcal = newKcal,
+                                grams = grams.toDoubleOrNull()?.takeIf { it > 0 }, macros = entry.macros?.rescaled(entry.kcal, newKcal),
+                            ))
+                        }
+                        common = !common
+                    },
+                    Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                ) { Text(if (common) "★ In common foods (tap to remove)" else "☆ Save to common foods") }
+            }
             if (entry.status == FoodStatus.FAILED) {
                 OutlinedButton({ onRetry(entry); onDismiss() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                     Text("Retry classification")

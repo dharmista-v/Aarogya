@@ -1,6 +1,9 @@
 package com.example.aarogya
 
 import com.example.aarogya.data.AppTime
+import com.example.aarogya.data.Macros
+import com.example.aarogya.data.CommonFood
+import com.example.aarogya.data.MacroTotals
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
@@ -35,6 +38,7 @@ import com.example.aarogya.data.WeightEntry
 import com.example.aarogya.data.WhoopWorkout
 import com.example.aarogya.gemini.GeminiFood
 import com.example.aarogya.gemini.GeminiItem
+import com.example.aarogya.gemini.NutrientQuery
 import kotlin.math.roundToInt
 import com.example.aarogya.llm.Downloadable
 import com.example.aarogya.llm.FoodVisionModel
@@ -92,6 +96,8 @@ data class OverallUi(
     val byCategory: List<Pair<FoodCategory, Double>> = emptyList(),
     /** All-time calories burned per activity (WHOOP workouts + logged activities). */
     val activities: List<ActivityStat> = emptyList(),
+    /** Average daily carbs/protein/fibre and the number of days it covers. */
+    val macros: Pair<Macros, Int>? = null,
 )
 
 /** An item on the plate being composed in the Add food sheet. */
@@ -111,8 +117,14 @@ data class PlateItem(
     val unitGrams: Double? = null,
     val unitKcal: Double? = null,
     val count: Double = 1.0,
+    /** Gemini's nutrients for its original portion of [geminiKcal]; they follow the calories as the amount changes. */
+    val geminiMacros: Macros? = null,
+    val geminiKcal: Double = 0.0,
+    /** Added from the common foods list. */
+    val common: Boolean = false,
 ) {
     val kcal: Double get() = food?.let { grams * it.kcalPer100g / 100.0 } ?: customKcal ?: 0.0
+    val macros: Macros? get() = geminiMacros?.rescaled(geminiKcal, kcal)
     val isValid: Boolean get() = food != null || (customKcal != null && customKcal >= 0)
 
     /** Natural unit: the table food's serving ("taco", "fillet") or Gemini's ("roti"). */
@@ -146,11 +158,19 @@ data class PlateItem(
         else copy(customKcal = k, unitKcal = unitKcal?.let { k / count }, source = "manual")
 
     companion object {
+        /** One serving of a common food; the count can be changed like a Gemini item. */
+        fun fromCommon(key: Long, c: CommonFood): PlateItem = PlateItem(
+            key, c.name, null, c.grams ?: 0.0, c.kcal, c.source,
+            unitLabel = "serving", unitGrams = c.grams, unitKcal = c.kcal, count = 1.0,
+            geminiMacros = c.macros, geminiKcal = c.kcal, common = true,
+        )
+
         fun fromGemini(key: Long, g: GeminiItem): PlateItem {
             val p = Portions.parse(g.portion)
             return PlateItem(
                 key, g.name, null, g.grams ?: 0.0, g.kcal, "gemini", portion = g.portion.ifEmpty { null },
                 unitLabel = p.unit, unitGrams = g.grams?.div(p.count), unitKcal = g.kcal / p.count, count = p.count,
+                geminiMacros = g.macros, geminiKcal = g.kcal,
             )
         }
     }
@@ -225,7 +245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .groupBy({ FoodCategories.categorize(it.name) }, { it.kcal })
             .map { (c, kcals) -> c to kcals.sum() }
             .sortedByDescending { it.second }
-        OverallUi(Analyzer.overall(days, s.restingBurn), store.mealTotals(), store.topFoods(8), first, byCategory, store.activityTotals())
+        OverallUi(Analyzer.overall(days, s.restingBurn), store.mealTotals(), store.topFoods(8), first, byCategory, store.activityTotals(), MacroTotals.dailyAverage(days))
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun selectDay(d: LocalDate) { if (!d.isAfter(AppTime.today())) _day.value = d }
@@ -432,6 +452,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addFood(food: Food, source: String = "manual", grams: Double = food.servingGrams, unit: QtyUnit = QtyUnit.SERVING) =
         _draft.update { it.copy(items = it.items + PlateItem(nextKey++, food.name.replaceFirstChar { it.uppercase() }, food, grams, null, source, qtyUnit = unit), message = null) }
 
+    // ---------------- Common foods ----------------
+
+    val commonFoods: StateFlow<List<CommonFood>> = store.version.map { store.commonFoods() }
+        .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun isCommon(name: String): Boolean = commonFoods.value.any { it.name.equals(name.trim(), ignoreCase = true) }
+
+    fun saveCommon(e: FoodEntry) = viewModelScope.launch(Dispatchers.IO) { store.saveCommon(CommonFood.from(e)) }
+
+    fun removeCommon(name: String) = viewModelScope.launch(Dispatchers.IO) {
+        commonFoods.value.filter { it.name.equals(name.trim(), ignoreCase = true) }.forEach { store.deleteCommon(it.id) }
+    }
+
+    fun removeCommon(c: CommonFood) = viewModelScope.launch(Dispatchers.IO) { store.deleteCommon(c.id) }
+
+    fun addCommonToDraft(c: CommonFood) =
+        _draft.update { it.copy(items = it.items + PlateItem.fromCommon(nextKey++, c), message = null) }
+
     fun addCustom(name: String, source: String = "manual") =
         _draft.update { it.copy(items = it.items + PlateItem(nextKey++, name.trim().replaceFirstChar { c -> c.uppercase() }, null, 0.0, null, source)) }
 
@@ -466,6 +504,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 resolveUnmatched(unmatched)
             } finally {
                 _draft.update { d -> d.copy(thinking = false, unresolved = d.unresolved - unmatched.toSet()) }
+            }
+        }
+    }
+
+    /**
+     * Sends the whole description to Gemini as written, skipping the food list, so details like
+     * "half sweet, light ice, 2 shots" count. If Gemini fails it stays queued and is retried in the background.
+     */
+    fun askGemini(text: String) {
+        val description = text.trim()
+        if (description.isEmpty() || !geminiEnabled()) return
+        parseJob?.cancel()
+        parseJob = viewModelScope.launch {
+            _draft.update { it.copy(thinking = true, message = null, unresolved = it.unresolved + description) }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        GeminiFood(BuildConfig.GEMINI_API_KEY, listOf(BuildConfig.GEMINI_MODEL, GeminiFood.FALLBACK_MODEL)).analyzeText(description)
+                    }
+                }
+                val items = result.getOrNull()
+                if (!items.isNullOrEmpty()) {
+                    _draft.update { d -> d.copy(items = d.items + items.map { g -> PlateItem.fromGemini(nextKey++, g) }, unresolved = d.unresolved - description) }
+                } else {
+                    val why = result.exceptionOrNull()?.message ?: "Gemini found no food in that."
+                    _draft.update { it.copy(message = "$why Save to keep it queued; it will be retried in the background.") }
+                }
+            } finally {
+                _draft.update { it.copy(thinking = false) }
             }
         }
     }
@@ -549,6 +616,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val geminiConfigured: Boolean get() = BuildConfig.GEMINI_API_KEY.isNotEmpty()
     private fun geminiEnabled() = geminiConfigured && settings.value.useGemini
+    val canFillNutrients: Boolean get() = geminiEnabled()
+    val canAskGemini: Boolean get() = geminiEnabled()
+
+    /** Progress of "get nutrients" for a day's foods that were logged without them. */
+    data class NutrientFill(val day: LocalDate, val running: Boolean, val message: String? = null)
+    private val _nutrientFill = MutableStateFlow<NutrientFill?>(null)
+    val nutrientFill: StateFlow<NutrientFill?> = _nutrientFill
+
+    /** Asks Gemini (text only, no photos) for carbs/protein/fibre of [day]'s classified foods that lack them. */
+    fun fillNutrients(day: LocalDate) {
+        if (_nutrientFill.value?.running == true || !geminiEnabled()) return
+        _nutrientFill.value = NutrientFill(day, running = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val missing = store.foods(day).filter { it.status == FoodStatus.DONE && it.macros == null }
+            val result = runCatching {
+                val gemini = GeminiFood(BuildConfig.GEMINI_API_KEY, listOf(BuildConfig.GEMINI_MODEL, GeminiFood.FALLBACK_MODEL))
+                val found = HashMap<Long, Macros>()
+                for (chunk in missing.chunked(25)) {
+                    val answers = gemini.nutrients(chunk.map { NutrientQuery(it.name, it.grams, it.kcal) })
+                    chunk.zip(answers).forEach { (e, m) -> if (m != null) found[e.id] = m }
+                }
+                store.setMacros(found)
+                found.size
+            }
+            _nutrientFill.value = NutrientFill(day, running = false, message = result.fold(
+                { n -> if (n == missing.size) null else "Got nutrients for $n of ${missing.size} foods." },
+                { e -> e.message ?: "Couldn't reach Gemini." },
+            ))
+        }
+    }
     fun setUseGemini(on: Boolean) = app.prefs.update(useGemini = on)
 
     /** Every food Gemini sees goes on the plate with its calorie estimate. Returns false on failure. */
@@ -588,7 +685,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 day = _day.value, time = now, meal = d.meal, name = it.name,
                 grams = it.grams.takeIf { g -> g > 0 }, kcal = it.kcal,
                 photo = d.photo, source = it.source,
-                status = if (it.isValid) FoodStatus.DONE else FoodStatus.PENDING,
+                status = if (it.isValid) FoodStatus.DONE else FoodStatus.PENDING, macros = it.macros,
             )
         } + d.unresolved.map {
             FoodEntry(day = _day.value, time = now, meal = d.meal, name = it.replaceFirstChar { c -> c.uppercase() }, grams = null, kcal = 0.0, photo = null, source = "text", status = FoodStatus.PENDING)

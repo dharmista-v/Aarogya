@@ -37,6 +37,7 @@ import com.example.aarogya.OverallUi
 import com.example.aarogya.TrendsUi
 import com.example.aarogya.data.Analyzer
 import com.example.aarogya.data.AppTime
+import com.example.aarogya.data.MacroTotals
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
@@ -121,6 +122,11 @@ fun TrendsScreen(ui: TrendsUi, overall: OverallUi?, contentPadding: PaddingValue
                             Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    MacroTotals.dailyAverage(ui.days.takeLast(7))?.let { (avg, n) ->
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Text("Average per day", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MacroStats(avg, "Gemini estimates, over $n day${if (n == 1) "" else "s"} with nutrient data")
+                    }
                 }
             }
         }
@@ -142,6 +148,13 @@ fun TrendsScreen(ui: TrendsUi, overall: OverallUi?, contentPadding: PaddingValue
                             fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                }
+                d.macros?.let { t ->
+                    Text(
+                        t.macros.short() + if (t.complete) "" else " (${t.foodsWith} of ${t.foods} foods)",
+                        Modifier.padding(bottom = 10.dp).padding(top = 0.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }

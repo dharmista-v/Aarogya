@@ -78,6 +78,13 @@ fun LazyListScope.overallItems(ui: OverallUi) {
         return
     }
     item(key = "o-head") { HeadlineCard(o, ui) }
+    ui.macros?.let { (avg, n) ->
+        item(key = "o-macros") {
+            ChartCard("Nutrients", "average per day, Gemini estimates") {
+                MacroStats(avg, "Over $n day${if (n == 1) "" else "s"} with nutrient data")
+            }
+        }
+    }
     if (o.weeks.size >= 2) {
         item(key = "o-lines") { ChartCard("Weekly average: in vs out", "kcal per day") { WeeklyLines(o.weeks) } }
         item(key = "o-balance") { ChartCard("Weekly balance", "average daily deficit or surplus") { BalanceBars(o.weeks) } }

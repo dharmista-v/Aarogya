@@ -34,7 +34,7 @@ class FoodClassifier(private val app: AarogyaApp) {
         val reason = try {
             val gemini = GeminiFood(BuildConfig.GEMINI_API_KEY, listOf(BuildConfig.GEMINI_MODEL, GeminiFood.FALLBACK_MODEL))
             val items = if (entry.photo != null) gemini.analyze(File(entry.photo).readBytes()) else gemini.analyzeText(entry.name)
-            if (items.isNotEmpty()) return items.map { g -> done(entry, g.name, g.grams, g.kcal, "gemini") }
+            if (items.isNotEmpty()) return items.map { g -> done(entry, g.name, g.grams, g.kcal, "gemini", g.macros) }
             "Gemini found no food"
         } catch (e: CancellationException) {
             throw e
@@ -90,8 +90,8 @@ class FoodClassifier(private val app: AarogyaApp) {
 
     private suspend fun localParse(text: String): List<Suggestion> = localParseDetailed(text).foods
 
-    private fun done(entry: FoodEntry, name: String, grams: Double?, kcal: Double, source: String) = FoodEntry(
+    private fun done(entry: FoodEntry, name: String, grams: Double?, kcal: Double, source: String, macros: com.example.aarogya.data.Macros?) = FoodEntry(
         day = entry.day, time = entry.time, meal = entry.meal, name = name, grams = grams?.takeIf { it > 0 },
-        kcal = kcal, photo = entry.photo, source = source, status = FoodStatus.DONE,
+        kcal = kcal, photo = entry.photo, source = source, status = FoodStatus.DONE, macros = macros,
     )
 }

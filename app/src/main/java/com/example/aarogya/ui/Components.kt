@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -234,3 +235,26 @@ private fun Legend(color: Color, label: String, dashed: Boolean = false) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** Carbs / protein / fibre as three small stats, with a note when only some foods had estimates. */
+@Composable
+fun MacroStats(macros: com.example.aarogya.data.Macros, note: String?, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth()) {
+            for ((label, grams) in listOf("Carbs" to macros.carbs, "Protein" to macros.protein, "Fibre" to macros.fiber)) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${grams.roundToInt()} g", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (note != null) Text(
+            note, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+/** "Gemini estimates for 4 of 6 foods" when some foods have no nutrients, otherwise just the source. */
+fun macroNote(t: com.example.aarogya.data.MacroTotals): String =
+    if (t.complete) "Gemini estimates" else "Gemini estimates for ${t.foodsWith} of ${t.foods} foods"

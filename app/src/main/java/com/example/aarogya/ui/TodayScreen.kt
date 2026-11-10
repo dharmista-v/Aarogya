@@ -50,6 +50,7 @@ import com.example.aarogya.R
 import com.example.aarogya.data.BurnEntry
 import com.example.aarogya.data.FoodEntry
 import com.example.aarogya.data.FoodStatus
+import com.example.aarogya.data.MacroTotals
 import com.example.aarogya.data.Meal
 import com.example.aarogya.data.WhoopWorkout
 import java.time.Instant
@@ -70,6 +71,8 @@ fun TodayScreen(
     onEditFood: (FoodEntry) -> Unit,
     onDeleteBurn: (Long) -> Unit,
     onUsePhoneZone: () -> Unit,
+    nutrientFill: com.example.aarogya.MainViewModel.NutrientFill? = null,
+    onFillNutrients: (() -> Unit)? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -77,7 +80,7 @@ fun TodayScreen(
     ) {
         if (AppTime.phoneDiffers()) item(key = "travel") { TravelNotice(onUsePhoneZone) }
         item(key = "day") { DaySwitcher(ui.day, onShiftDay) }
-        item(key = "summary") { SummaryCard(ui) }
+        item(key = "summary") { SummaryCard(ui, nutrientFill, onFillNutrients) }
         item(key = "actions") {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(onAddFood, Modifier.weight(1f).padding(vertical = 2.dp)) {
@@ -122,7 +125,7 @@ private fun DaySwitcher(day: LocalDate, onShift: (Long) -> Unit) {
 }
 
 @Composable
-private fun SummaryCard(ui: DayUi) {
+private fun SummaryCard(ui: DayUi, fill: com.example.aarogya.MainViewModel.NutrientFill?, onFill: (() -> Unit)?) {
     val a = ui.analysis
     val net = a.net.roundToInt()
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), shape = MaterialTheme.shapes.extraLarge) {
@@ -149,6 +152,19 @@ private fun SummaryCard(ui: DayUi) {
                     Modifier.weight(1f),
                 )
             }
+            val totals = MacroTotals.of(ui.foods)
+            val missing = ui.foods.count { it.status == FoodStatus.DONE && it.macros == null }
+            if (totals != null || (missing > 0 && onFill != null)) {
+                HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+            totals?.let { MacroStats(it.macros, macroNote(it)) }
+            if (missing > 0 && onFill != null) {
+                val running = fill?.running == true
+                TextButton(onFill, enabled = !running) {
+                    Text(if (running) "Getting nutrients…" else "Get carbs, protein and fibre for $missing food${if (missing == 1) "" else "s"}")
+                }
+            }
+            fill?.message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
         }
     }
 }
@@ -187,7 +203,7 @@ private fun FoodRow(e: FoodEntry, onDelete: (Long) -> Unit, onEdit: (FoodEntry) 
             }
         },
         title = e.name,
-        subtitle = e.statusLabel() ?: e.grams?.let { "${it.roundToInt()} g" },
+        subtitle = e.statusLabel() ?: listOfNotNull(e.grams?.let { "${it.roundToInt()} g" }, e.macros?.short()).joinToString(" · ").ifEmpty { null },
         subtitleColor = when (e.status) {
             FoodStatus.FAILED -> MaterialTheme.colorScheme.error
             FoodStatus.PENDING -> MaterialTheme.colorScheme.tertiary

@@ -38,6 +38,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -105,6 +106,9 @@ fun AddFoodSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     fun submitText() {
         if (text.isNotBlank()) { vm.understand(text); text = "" }
     }
+    fun askGemini() {
+        if (text.isNotBlank()) { vm.askGemini(text); text = "" }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { vm.discardDraft(); onDismiss() },
@@ -163,6 +167,12 @@ fun AddFoodSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                         label = { Text(text.trim().let { if (it.length <= 24) "Add “$it”" else "Add this meal" }) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_sparkle), null, Modifier.size(AssistChipDefaults.IconSize)) },
                     )
+                    // Free-form: the whole text goes to Gemini as written (sizes, shots, sweetness, toppings).
+                    if (vm.canAskGemini) AssistChip(
+                        onClick = { askGemini() },
+                        label = { Text("Ask Gemini") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_sparkle), null, Modifier.size(AssistChipDefaults.IconSize), tint = MaterialTheme.colorScheme.tertiary) },
+                    )
                     matches.forEach { f ->
                         SuggestionChip(
                             onClick = { vm.addFood(f); text = "" },
@@ -171,6 +181,10 @@ fun AddFoodSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                     }
                 }
             }
+
+            // Saved foods for one-tap logging (hidden while typing, when the live matches show instead).
+            val common by vm.commonFoods.collectAsStateWithLifecycle()
+            if (text.isBlank() && common.isNotEmpty()) CommonFoods(common, vm)
 
             if (draft.thinking) {
                 Column(Modifier.padding(top = 12.dp)) {
@@ -350,6 +364,36 @@ private fun PlateBlock(plate: PlateAnalysis, vm: MainViewModel) {
 }
 
 @Composable
+private fun CommonFoods(foods: List<com.example.aarogya.data.CommonFood>, vm: MainViewModel) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.padding(top = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Common foods", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Edit") }
+        }
+        foods.forEach { c ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull("${c.kcal.kcal()} kcal", c.grams?.let { "${it.roundToInt()} g" }, c.macros?.short()).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (editing) {
+                    IconButton({ vm.removeCommon(c) }) {
+                        Icon(Icons.Filled.Close, "Remove ${c.name} from common foods", tint = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    FilledTonalButton({ vm.addCommonToDraft(c) }, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Add") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlateRow(item: PlateItem, vm: MainViewModel) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = if (item.canCount) 2.dp else 10.dp)) {
@@ -367,7 +411,7 @@ private fun PlateRow(item: PlateItem, vm: MainViewModel) {
                         when {
                             food != null && item.qtyUnit != QtyUnit.SERVING -> "= ${Portions.label(item.quantity, food.servingLabel)} · ${food.kcalPerServing.kcal()} kcal per ${food.servingLabel}"
                             food != null -> "~${item.grams.roundToInt()} g · ${food.kcalPerServing.kcal()} kcal per ${food.servingLabel}"
-                            item.canCount -> listOfNotNull("Gemini estimate", item.grams.takeIf { it > 0 }?.let { "~${it.roundToInt()} g" }).joinToString(" · ")
+                            item.canCount -> listOfNotNull(if (item.common) "Common food" else "Gemini estimate", item.grams.takeIf { it > 0 }?.let { "~${it.roundToInt()} g" }).joinToString(" · ")
                             else -> "Enter calories, or save and it'll be classified"
                         },
                         style = MaterialTheme.typography.bodySmall,

@@ -46,6 +46,8 @@ data class FoodEntry(
     val error: String? = null,
     /** Local-model suggestions shown when classification failed. */
     val suggestions: List<Suggestion> = emptyList(),
+    /** Carbs/protein/fibre for this portion; only Gemini provides them. */
+    val macros: Macros? = null,
 ) {
     val isPending: Boolean get() = status == FoodStatus.PENDING
 
@@ -75,16 +77,23 @@ data class WhoopWorkout(
     val distanceMeters: Double? = null,
 )
 
+/** A food saved for one-tap logging: its usual portion, calories and nutrients. */
+data class CommonFood(val id: Long = 0, val name: String, val grams: Double?, val kcal: Double, val macros: Macros?, val source: String) {
+    companion object {
+        fun from(e: FoodEntry) = CommonFood(name = e.name, grams = e.grams, kcal = e.kcal, macros = e.macros, source = e.source)
+    }
+}
+
 /** All-time totals for one kind of activity (WHOOP workouts and logged activities combined). */
 data class ActivityStat(val name: String, val sessions: Int, val kcal: Double, val minutes: Int)
 
 /** One body-weight reading (from Google Health). [time] is epoch millis and identifies the reading. */
 data class WeightEntry(val time: Long, val day: LocalDate, val kg: Double, val source: String)
 
-data class DayTotals(val day: LocalDate, val kcalIn: Double, val kcalActive: Double, val whoopKcal: Double? = null)
+data class DayTotals(val day: LocalDate, val kcalIn: Double, val kcalActive: Double, val whoopKcal: Double? = null, val macros: MacroTotals? = null)
 
 /** Tiny SQLite store; [version] ticks on every write so the UI can re-query. */
-class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6) {
+class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 8) {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 
@@ -104,6 +113,8 @@ class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6)
         db.execSQL("ALTER TABLE food ADD COLUMN suggestions TEXT")
         createWeightTable(db)
         addWorkoutDetailColumns(db)
+        addMacroColumns(db)
+        createCommonTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -112,6 +123,59 @@ class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6)
         if (oldVersion < 4) db.execSQL("ALTER TABLE food ADD COLUMN suggestions TEXT")
         if (oldVersion < 5) createWeightTable(db)
         if (oldVersion < 6) addWorkoutDetailColumns(db)
+        if (oldVersion < 7) addMacroColumns(db)
+        if (oldVersion < 8) createCommonTable(db)
+    }
+
+    private fun createCommonTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE common_food(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, grams REAL, kcal REAL NOT NULL,
+               carbs REAL, protein REAL, fiber REAL, source TEXT NOT NULL, added INTEGER NOT NULL)"""
+        )
+    }
+
+    /** Common foods, most recently added first. */
+    fun commonFoods(): List<CommonFood> = readableDatabase.rawQuery(
+        "SELECT id, name, grams, kcal, carbs, protein, fiber, source FROM common_food ORDER BY added DESC", null,
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) add(
+                CommonFood(
+                    c.getLong(0), c.getString(1), if (c.isNull(2)) null else c.getDouble(2), c.getDouble(3),
+                    if (c.isNull(4)) null else Macros(c.getDouble(4), c.getDouble(5), c.getDouble(6)), c.getString(7),
+                )
+            )
+        }
+    }
+
+    /** Saves [f] as a common food, replacing one with the same name (case-insensitive). */
+    fun saveCommon(f: CommonFood) {
+        writableDatabase.run {
+            beginTransaction()
+            try {
+                delete("common_food", "LOWER(name) = LOWER(?)", arrayOf(f.name))
+                insert("common_food", null, ContentValues().apply {
+                    put("name", f.name); put("grams", f.grams); put("kcal", f.kcal); put("source", f.source)
+                    put("carbs", f.macros?.carbs); put("protein", f.macros?.protein); put("fiber", f.macros?.fiber)
+                    put("added", System.currentTimeMillis())
+                })
+                setTransactionSuccessful()
+            } finally {
+                endTransaction()
+            }
+        }
+        _version.value++
+    }
+
+    fun deleteCommon(id: Long) {
+        writableDatabase.delete("common_food", "id = ?", arrayOf(id.toString()))
+        _version.value++
+    }
+
+    private fun addMacroColumns(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE food ADD COLUMN carbs REAL")
+        db.execSQL("ALTER TABLE food ADD COLUMN protein REAL")
+        db.execSQL("ALTER TABLE food ADD COLUMN fiber REAL")
     }
 
     private fun addWorkoutDetailColumns(db: SQLiteDatabase) {
@@ -239,7 +303,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6)
 
     private fun queryFoods(where: String, vararg args: String): List<FoodEntry> =
         readableDatabase.rawQuery(
-            "SELECT id, day, time, meal, name, grams, kcal, photo, source, status, attempts, error, suggestions FROM food $where", args,
+            "SELECT id, day, time, meal, name, grams, kcal, photo, source, status, attempts, error, suggestions, carbs, protein, fiber FROM food $where", args,
         ).use { c ->
             buildList {
                 while (c.moveToNext()) add(
@@ -248,6 +312,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6)
                         name = c.getString(4), grams = if (c.isNull(5)) null else c.getDouble(5), kcal = c.getDouble(6),
                         photo = c.getString(7), source = c.getString(8), status = FoodStatus.valueOf(c.getString(9)),
                         attempts = c.getInt(10), error = c.getString(11), suggestions = Suggestion.fromJson(c.getString(12)),
+                        macros = if (c.isNull(13)) null else Macros(c.getDouble(13), c.getDouble(14), c.getDouble(15)),
                     )
                 )
             }
@@ -258,6 +323,22 @@ class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6)
         put("grams", e.grams); put("kcal", e.kcal); put("photo", e.photo); put("source", e.source)
         put("status", e.status.name); put("attempts", e.attempts); put("error", e.error)
         put("suggestions", e.suggestions.takeIf { it.isNotEmpty() }?.let(Suggestion::toJson))
+        put("carbs", e.macros?.carbs); put("protein", e.macros?.protein); put("fiber", e.macros?.fiber)
+    }
+
+    /** Fills in nutrients for existing entries without touching anything else. */
+    fun setMacros(byId: Map<Long, Macros>) {
+        if (byId.isEmpty()) return
+        writableDatabase.run {
+            beginTransaction()
+            try {
+                for ((id, m) in byId) update("food", ContentValues().apply { put("carbs", m.carbs); put("protein", m.protein); put("fiber", m.fiber) }, "id = ?", arrayOf(id.toString()))
+                setTransactionSuccessful()
+            } finally {
+                endTransaction()
+            }
+        }
+        _version.value++
     }
 
     fun updateFood(e: FoodEntry) {
@@ -298,9 +379,19 @@ class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 6)
         val inMap = sumByDay("food", from, to)
         val outMap = sumByDay("burn", from, to)
         val whoopMap = sumByDay("whoop_day", from, to)
+        val macroMap = macrosByDay(from, to)
         return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }
-            .map { DayTotals(it, inMap[it.toString()] ?: 0.0, outMap[it.toString()] ?: 0.0, whoopMap[it.toString()]) }
+            .map { DayTotals(it, inMap[it.toString()] ?: 0.0, outMap[it.toString()] ?: 0.0, whoopMap[it.toString()], macroMap[it.toString()]) }
             .toList()
+    }
+
+    /** Per-day nutrient sums over classified foods, for days where at least one food has them. */
+    private fun macrosByDay(from: LocalDate, to: LocalDate): Map<String, MacroTotals> = readableDatabase.rawQuery(
+        """SELECT day, SUM(carbs), SUM(protein), SUM(fiber), COUNT(carbs), COUNT(*) FROM food
+           WHERE status = 'DONE' AND day BETWEEN ? AND ? GROUP BY day HAVING COUNT(carbs) > 0""",
+        arrayOf(from.toString(), to.toString()),
+    ).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), MacroTotals(Macros(c.getDouble(1), c.getDouble(2), c.getDouble(3)), c.getInt(4), c.getInt(5))) }
     }
 
     private fun sumByDay(table: String, from: LocalDate, to: LocalDate): Map<String, Double> =
