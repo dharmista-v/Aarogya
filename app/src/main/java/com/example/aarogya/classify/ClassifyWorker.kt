@@ -50,6 +50,8 @@ class ClassifyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         const val MAX_ATTEMPTS = 5
         private const val WORK = "classify-food"
 
+        fun cancel(context: android.content.Context) { WorkManager.getInstance(context).cancelUniqueWork(WORK) }
+
         /** Queues a run; new entries added while one runs are picked up by the appended run. */
         fun enqueue(app: AarogyaApp) {
             val geminiOn = BuildConfig.GEMINI_API_KEY.isNotEmpty() && app.prefs.state.value.useGemini

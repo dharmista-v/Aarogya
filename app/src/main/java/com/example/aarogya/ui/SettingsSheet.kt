@@ -1,6 +1,18 @@
 package com.example.aarogya.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import android.text.format.Formatter
+import com.example.aarogya.backup.DriveBackup
+import com.example.aarogya.backup.DriveBackupFile
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -115,6 +127,9 @@ fun SettingsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
             SectionTitle("WHOOP")
             WhoopSection(vm)
 
+            SectionTitle("Backup (Google Drive)")
+            BackupSection(vm)
+
             SectionTitle("Gemini (cloud)")
             GeminiSection(vm)
 
@@ -198,6 +213,86 @@ private fun GeminiSection(vm: MainViewModel) {
         }
     }
 }
+
+/** Back up to / restore from the app's private Google Drive folder. */
+@Composable
+private fun BackupSection(vm: MainViewModel) {
+    val s by vm.driveBackup.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var confirmRestore by remember { mutableStateOf<DriveBackupFile?>(null) }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.completeDriveConnect(it.data) }
+    val connect: () -> Unit = {
+        scope.launch { vm.beginDriveConnect()?.let { consent.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
+    }
+    LaunchedEffect(s.connected) { if (s.connected) vm.refreshBackups() }
+
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!s.connected || s.needsSignIn) {
+                Text(
+                    if (s.needsSignIn) "Google sign-in expired. Connect again to keep backing up."
+                    else "Save your foods, activities, weights, common foods, photos and settings to a private folder in your Google Drive, and restore them on this or a new phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = connect, shape = RoundedCornerShape(12.dp)) { Text("Connect Google Drive") }
+            } else {
+                Text(
+                    when {
+                        s.busy != null -> s.busy!!
+                        s.lastBackup > 0 -> "Last backup " + DateUtils.getRelativeTimeSpanString(s.lastBackup, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                        s.latest != null -> "Backup in Drive from " + backupDate(s.latest!!.created)
+                        else -> "No backup yet"
+                    },
+                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                )
+                s.latest?.let { f ->
+                    Text(
+                        listOfNotNull(backupDate(f.created), f.foods?.let { "$it foods" }, Formatter.formatShortFileSize(LocalContext.current, f.size),
+                            "${s.backups} kept").joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.backUpNow() }, enabled = s.busy == null, shape = RoundedCornerShape(12.dp)) { Text("Back up now") }
+                    OutlinedButton(onClick = { confirmRestore = s.latest }, enabled = s.busy == null && s.latest != null, shape = RoundedCornerShape(12.dp)) { Text("Restore") }
+                    if (s.busy != null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Back up daily", style = MaterialTheme.typography.bodyLarge)
+                        Text("On Wi-Fi, once a day. The newest ${DriveBackup.KEEP} backups are kept.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = s.auto, onCheckedChange = vm::setAutoBackup)
+                }
+                Text(
+                    "WHOOP, Google Health and the Weight PIN aren't included; connect them again after restoring on a new phone.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton({ vm.disconnectDrive() }) { Text("Disconnect") }
+            }
+            s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+
+    confirmRestore?.let { f ->
+        AlertDialog(
+            onDismissRequest = { confirmRestore = null },
+            title = { Text("Restore backup?") },
+            text = {
+                Text("Everything on this phone (foods, activities, weights, common foods, photos and settings) is replaced with the backup from ${backupDate(f.created)}" +
+                    (f.foods?.let { ", which has $it foods" } ?: "") + ". This can't be undone.")
+            },
+            confirmButton = { TextButton({ confirmRestore = null; vm.restoreBackup(f) }) { Text("Restore") } },
+            dismissButton = { TextButton({ confirmRestore = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun backupDate(millis: Long): String =
+    java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a"))
 
 /** Connect/sync WHOOP. Its measured daily burn replaces the base-burn estimate. */
 @Composable

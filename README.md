@@ -60,6 +60,8 @@ Captured on the Android emulator with sample data.
 - One tracking time zone (default US Central) so travel doesn't shift days.
 - Status dots for WHOOP and Google Health next to the app name.
 - A home-screen widget with today's deficit or surplus (in minus out), updated as you log.
+- Backup and restore through Google Drive: foods, activities, weights, common foods, photos and
+  settings go to the app's private Drive folder, on demand or daily on Wi-Fi (newest 5 kept).
 
 ## Building
 
@@ -109,6 +111,15 @@ Cloud project:
 `UNREGISTERED_ON_API_CONSOLE` during sign-in means the package name or SHA-1 doesn't match the
 Android client.
 
+### Google Drive (backup)
+Uses the same Android OAuth client as Google Health. In the same Cloud project:
+1. Enable the **Google Drive API**.
+2. Add the scope `https://www.googleapis.com/auth/drive.appdata` to the consent screen.
+3. **Settings → Backup (Google Drive) → Connect Google Drive**.
+
+Backups live in Drive's hidden app data folder, so they don't show up in your Drive file list and the
+app can't see any other files. WHOOP and Google Health links and the Weight PIN are not backed up.
+
 ### On-device models
 Downloaded from Settings on demand (not bundled):
 
@@ -129,6 +140,7 @@ app/src/main/java/com/example/aarogya/
 ├── classify/      background classification queue (WorkManager)
 ├── whoop/         WHOOP OAuth and sync
 ├── googlehealth/  Google Health weight sync
+├── backup/        Google Drive backup and restore
 ├── reminders/     meal reminder alarms and notifications
 ├── ui/            Compose screens and components
 ├── MainActivity.kt, MainViewModel.kt, AarogyaApp.kt
@@ -144,5 +156,6 @@ Built with Kotlin, Jetpack Compose (Material 3), plain SQLite, ONNX Runtime, ML 
 - The on-device LLMs are small: reliable for naming foods and amounts, not for calorie numbers or
   advice. Chat answers from SmolLM2 are marked "may be inaccurate".
 - Photos sent to Gemini leave the device; the Settings switch turns this off.
-- The app tracks calories only, not macronutrients.
+- Carbs, protein and fibre come only from Gemini, so foods logged from the food list or on-device
+  models have none.
 - The package name is still the template's `com.example.aarogya`.

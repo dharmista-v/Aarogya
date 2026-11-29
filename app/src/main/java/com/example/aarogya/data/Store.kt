@@ -93,9 +93,48 @@ data class WeightEntry(val time: Long, val day: LocalDate, val kg: Double, val s
 data class DayTotals(val day: LocalDate, val kcalIn: Double, val kcalActive: Double, val whoopKcal: Double? = null, val macros: MacroTotals? = null)
 
 /** Tiny SQLite store; [version] ticks on every write so the UI can re-query. */
-class Store(context: Context) : SQLiteOpenHelper(context, "aarogya.db", null, 8) {
+class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
+
+    companion object {
+        const val NAME = "aarogya.db"
+        const val VERSION = 8
+    }
+
+    /**
+     * Copies the database (and its write-ahead log) to [dest] while holding the write lock, so the
+     * copy is consistent. The caller folds the log into the copy before using it.
+     */
+    fun snapshotTo(dbFile: java.io.File, dest: java.io.File) {
+        val db = writableDatabase
+        db.beginTransaction() // exclusive: no other write can land mid-copy
+        try {
+            dbFile.copyTo(dest, overwrite = true)
+            val wal = java.io.File(dbFile.path + "-wal")
+            val destWal = java.io.File(dest.path + "-wal")
+            if (wal.exists()) wal.copyTo(destWal, overwrite = true) else destWal.delete()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * Swaps in a restored database. Opening it afterwards runs any upgrades for an older backup.
+     * Photo paths are pointed at [photoDir], in case the backup came from another install.
+     */
+    fun replaceWith(src: java.io.File, dbFile: java.io.File, photoDir: java.io.File) {
+        synchronized(this) { // SQLiteOpenHelper opens under this lock, so nothing reopens the old file mid-swap
+            close()
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) java.io.File(dbFile.path + suffix).delete()
+            src.copyTo(dbFile, overwrite = true)
+        }
+        writableDatabase.execSQL(
+            "UPDATE food SET photo = ? || substr(photo, instr(photo, '/photos/') + 8) WHERE instr(photo, '/photos/') > 0",
+            arrayOf(photoDir.path + "/"),
+        )
+        _version.value++
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -516,6 +555,28 @@ class Prefs(context: Context) {
     fun setReminder(meal: Meal, reminder: com.example.aarogya.reminders.Reminder) {
         sp.edit().putBoolean("rem_${meal.name}_on", reminder.enabled).putInt("rem_${meal.name}_min", reminder.minutes).apply()
         _state.value = read()
+    }
+
+    /** Settings that travel with a backup. The on-device model choice stays per phone (it may not be downloaded). */
+    fun export(): org.json.JSONObject {
+        val s = state.value
+        return org.json.JSONObject().put("goal", s.goal).put("resting", s.restingBurn).put("use_gemini", s.useGemini)
+            .put("time_zone", s.timeZone)
+            .put("reminders", org.json.JSONObject().apply {
+                s.reminders.forEach { (m, r) -> put(m.name, org.json.JSONObject().put("on", r.enabled).put("min", r.minutes)) }
+            })
+    }
+
+    fun import(json: org.json.JSONObject) {
+        val s = state.value
+        val zone = json.optString("time_zone").takeIf { id -> runCatching { java.time.ZoneId.of(id) }.isSuccess } ?: s.timeZone
+        update(goal = json.optInt("goal", s.goal), restingBurn = json.optInt("resting", s.restingBurn),
+            useGemini = json.optBoolean("use_gemini", s.useGemini), timeZone = zone)
+        val rem = json.optJSONObject("reminders") ?: return
+        for (m in Meal.entries) {
+            val r = rem.optJSONObject(m.name) ?: continue
+            setReminder(m, com.example.aarogya.reminders.Reminder(r.optBoolean("on"), r.optInt("min", s.reminders.getValue(m).minutes)))
+        }
     }
 
     fun update(

@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import com.example.aarogya.backup.DriveBackup
 import com.example.aarogya.classify.ClassifyWorker
 import com.example.aarogya.classify.FoodClassifier
 import com.example.aarogya.data.FoodDb
@@ -36,6 +37,7 @@ class AarogyaApp : Application() {
     val classifier by lazy { FoodClassifier(this) }
     val googleHealth by lazy { GoogleHealth(this, store) }
     val pinLock by lazy { PinLock(this) }
+    val driveBackup by lazy { DriveBackup(this) }
     private val appScope = MainScope()
 
     override fun onCreate() {
