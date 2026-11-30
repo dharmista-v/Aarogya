@@ -52,7 +52,7 @@ Captured on the Android emulator with sample data.
 - **Trends**: *This week* (7-day chart and daily balance) or *Overall* (weekly in/out, balance,
   day-of-week, food types, meals, top foods).
 - **Chat**: ask about your data. Common questions are answered exactly from your numbers; anything
-  else goes to SmolLM2 on the phone.
+  else goes to an on-device model (SmolLM2 or Gemma 3), picked from the top of the Chat tab.
 
 **Also**
 - WHOOP sync on every app open for measured daily burn.
@@ -127,6 +127,7 @@ Downloaded from Settings on demand (not bundled):
 | Model | Size | Used for |
 |---|---|---|
 | SmolLM2 360M / 135M (ONNX int8) | 365 / 137 MB | meal text parsing, chat |
+| Gemma 3 1B / 270M (ONNX 4-bit) | 860 / 324 MB | meal text parsing, chat |
 | SmolVLM 256M (ONNX int8) | 263 MB | describing plate photos |
 | AIY food classifier (TFLite) | 21 MB | naming dishes in photos |
 
@@ -135,7 +136,7 @@ Downloaded from Settings on demand (not bundled):
 ```
 app/src/main/java/com/example/aarogya/
 ├── data/          SQLite store, food table, parser, units, analysis, chat answers, PIN, time zone
-├── llm/           BPE tokenizer, SmolLM2 and SmolVLM ONNX runners, model downloads
+├── llm/           tokenizers, SmolLM2 / Gemma 3 and SmolVLM ONNX runners, model downloads
 ├── vision/        photo storage and ML Kit labeling
 ├── gemini/        Gemini REST client (photo and text → foods with calories)
 ├── classify/      background classification queue (WorkManager)
@@ -155,7 +156,8 @@ Built with Kotlin, Jetpack Compose (Material 3), plain SQLite, ONNX Runtime, ML 
 - Calories are estimates. Food-list values assume typical home preparation; Gemini's are its own
   estimates. Volume units assume about 1 g per ml, and a cup is 240 ml.
 - The on-device LLMs are small: reliable for naming foods and amounts, not for calorie numbers or
-  advice. Chat answers from SmolLM2 are marked "may be inaccurate".
+  advice. Chat answers from them are marked "may be inaccurate". Gemma 3 is used under Google's
+  Gemma Terms of Use.
 - Photos sent to Gemini leave the device; the Settings switch turns this off.
 - Carbs, protein and fibre come only from Gemini, so foods logged from the food list or on-device
   models have none.

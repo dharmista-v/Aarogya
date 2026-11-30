@@ -82,6 +82,8 @@ data class ChatMessage(
     val streaming: Boolean = false,
     /** Shown while there's no text yet, e.g. "Loading the on-device model…". */
     val status: String? = null,
+    /** Which on-device model wrote an LLM answer. */
+    val model: String? = null,
 ) {
     enum class Kind { USER, FROM_DATA, LLM, INFO }
 }
@@ -287,10 +289,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ModelOption.entries.firstOrNull { it.id == settings.value.model && app.models.status(it) == ModelStatus.Ready }
             ?: ModelOption.entries.firstOrNull { app.models.status(it) == ModelStatus.Ready }
 
+    /** Downloaded models the Chat tab can switch between, and the one in use. */
+    data class ChatModels(val ready: List<ModelOption> = emptyList(), val current: ModelOption? = null)
+    private val _chatModels = MutableStateFlow(ChatModels())
+    val chatModels: StateFlow<ChatModels> = _chatModels
+
     /** Called when the Chat tab opens: load the on-device model in the background so it's ready for the first question. */
     fun warmUpChat() = viewModelScope.launch {
-        val model = withContext(Dispatchers.IO) { chatModel() } ?: return@launch
+        val model = withContext(Dispatchers.IO) {
+            val ready = ModelOption.entries.filter { app.models.status(it) == ModelStatus.Ready }
+            chatModel().also { _chatModels.value = ChatModels(ready, it) }
+        } ?: return@launch
         if (!app.mealAi.isLoaded(model)) runCatching { app.mealAi.preload(model) }
+    }
+
+    /** Switches the on-device model from the Chat tab (the same setting as in Settings). */
+    fun selectChatModel(option: ModelOption) {
+        if (_chatModels.value.current == option) return
+        selectModel(option)
+        _chatModels.value = _chatModels.value.copy(current = option)
+        warmUpChat()
     }
 
     fun newChat() {
@@ -318,7 +336,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val id = chatId++
             val status = if (app.mealAi.isLoaded(model)) null else "Loading the on-device model — the first answer takes a moment…"
-            _chat.update { it + ChatMessage(id, false, "", ChatMessage.Kind.LLM, streaming = true, status = status) }
+            _chat.update { it + ChatMessage(id, false, "", ChatMessage.Kind.LLM, streaming = true, status = status, model = model.title) }
             // Recent turns give follow-ups some memory; kept short so the small model stays focused.
             val turns = _chat.value.dropLast(2).zipWithNext()
                 .filter { (u, a) -> u.fromUser && !a.fromUser && a.kind != ChatMessage.Kind.INFO }
@@ -762,7 +780,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Polls download progress while the settings sheet is open. */
     fun watchModels(active: Boolean) {
         pollJob?.cancel()
-        if (!active) return
+        if (!active) { refreshChatModels(); return } // Settings closed: models may have been downloaded
         pollJob = viewModelScope.launch {
             while (isActive) {
                 val statuses = withContext(Dispatchers.IO) { ALL_MODELS.associateWith { app.models.status(it) } }
@@ -787,11 +805,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         app.models.clear(option)
         _modelStatus.update { it + (option to ModelStatus.NotInstalled) }
+        refreshChatModels()
     }
 
     fun selectModel(option: ModelOption) {
         app.mealAi.release()
         app.prefs.update(model = option.id)
+        refreshChatModels()
+    }
+
+    /** Keeps the Chat tab's model picker in step with downloads, deletes and Settings choices. */
+    private fun refreshChatModels() = viewModelScope.launch(Dispatchers.IO) {
+        _chatModels.value = ChatModels(ModelOption.entries.filter { app.models.status(it) == ModelStatus.Ready }, chatModel())
     }
 
     private companion object {

@@ -44,7 +44,9 @@ class MealAi(private val models: ModelManager, private val onLoad: () -> Unit = 
             try {
                 val lm = loadLocked(option)
                 val ctx = kotlin.coroutines.coroutineContext
-                lm.generate(lm.chatPrompt(system, turns, question), maxNewTokens = 160, repetitionPenalty = 1.15f) { soFar ->
+                // Gemma garbles words under SmolLM2's stronger penalty, so it gets a lighter one.
+                val penalty = if (option.family == LmFamily.GEMMA) 1.05f else 1.15f
+                lm.generate(lm.chatPrompt(system, turns, question), maxNewTokens = 160, repetitionPenalty = penalty) { soFar ->
                     ctx.ensureActive()
                     onPartial(soFar)
                     false

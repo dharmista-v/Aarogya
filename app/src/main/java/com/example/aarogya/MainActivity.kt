@@ -101,6 +101,7 @@ private fun AppRoot(vm: MainViewModel) {
     val weights by vm.weights.collectAsStateWithLifecycle()
     val overall by vm.overall.collectAsStateWithLifecycle()
     val chatMessages by vm.chat.collectAsStateWithLifecycle()
+    val chatModels by vm.chatModels.collectAsStateWithLifecycle()
     val pinSet by vm.pinSet.collectAsStateWithLifecycle()
     val pinUnlocked by vm.pinUnlocked.collectAsStateWithLifecycle()
     var changingPin by rememberSaveable { mutableStateOf(false) }
@@ -193,6 +194,9 @@ private fun AppRoot(vm: MainViewModel) {
                         onAsk = vm::ask,
                         onNewChat = vm::newChat,
                         onOpen = { vm.warmUpChat() },
+                        models = chatModels,
+                        onSelectModel = vm::selectChatModel,
+                        onManageModels = { sheet = Sheet.SETTINGS },
                     )
                     Tab.TRENDS -> trends?.let { ui ->
                         TrendsScreen(ui, overall, padding) { day -> vm.selectDay(day); tab = Tab.TODAY }
