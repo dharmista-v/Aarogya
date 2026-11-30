@@ -45,6 +45,9 @@ object WatchSync {
             dataMap.putString("value", balance.value)
             dataMap.putString("detail", balance.detail)
             dataMap.putString("tone", balance.tone.name)
+            dataMap.putString("sleep", app.store.sleepDay(today)?.night?.let { n ->
+                "Slept ${com.example.aarogya.data.hoursMinutes(n.asleepMs)}" + (n.performance?.let { " · ${Math.round(it)}%" } ?: "")
+            } ?: "")
             dataMap.putLong("updated", System.currentTimeMillis()) // makes every push a change
             dataMap.putLongArray("supp_ids", supplements.map { it.supplement.id }.toLongArray())
             dataMap.putStringArrayList("supp_names", ArrayList(supplements.map { it.supplement.name }))

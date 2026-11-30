@@ -29,7 +29,15 @@ class Whoop(context: Context, private val store: Store) {
     private val tokenLock = Mutex()
     private val syncLock = Mutex()
 
-    data class State(val configured: Boolean, val connected: Boolean, val lastSync: Long, val syncing: Boolean = false, val error: String? = null)
+    data class State(
+        val configured: Boolean,
+        val connected: Boolean,
+        val lastSync: Long,
+        val syncing: Boolean = false,
+        val error: String? = null,
+        /** Connected before sleep was added (or the WHOOP app lacks read:sleep): reconnect to get sleep. */
+        val sleepMissing: Boolean = false,
+    )
 
     private val _state = MutableStateFlow(readState())
     val state: StateFlow<State> = _state
@@ -38,6 +46,7 @@ class Whoop(context: Context, private val store: Store) {
         configured = BuildConfig.WHOOP_CLIENT_ID.isNotEmpty() && BuildConfig.WHOOP_CLIENT_SECRET.isNotEmpty(),
         connected = prefs.getString("refresh", null) != null,
         lastSync = prefs.getLong("last_sync", 0),
+        sleepMissing = prefs.getBoolean("sleep_missing", false),
     )
 
     /** Browser URL for the WHOOP consent screen. */
@@ -92,7 +101,18 @@ class Whoop(context: Context, private val store: Store) {
                 val cycles = paged("/v2/cycle", start) { WhoopParser.cycles(it).let { p -> p.items to p.nextToken } }
                 val workouts = paged("/v2/activity/workout", start) { WhoopParser.workouts(it).let { p -> p.items to p.nextToken } }
                 store.saveWhoop(WhoopParser.mergeByDay(cycles), workouts)
-                prefs.edit { putLong("last_sync", System.currentTimeMillis()) }
+                // Sleep needs the read:sleep scope, which logins from before it was added don't have;
+                // a refusal there shouldn't stop the rest of the sync.
+                // The first sleep sync reaches back 90 days so Trends and Chat have history right away.
+                val sleepStart = if (prefs.getBoolean("sleep_backfilled", false)) start
+                else Instant.now().minus(maxOf(days, 90), ChronoUnit.DAYS).toString()
+                val sleepOk = runCatching {
+                    store.saveSleeps(paged("/v2/activity/sleep", sleepStart) { WhoopParser.sleeps(it).let { p -> p.items to p.nextToken } })
+                }.isSuccess
+                prefs.edit {
+                    putLong("last_sync", System.currentTimeMillis()); putBoolean("sleep_missing", !sleepOk)
+                    if (sleepOk) putBoolean("sleep_backfilled", true)
+                }
                 _state.value = readState()
             }.onFailure { e -> _state.value = readState().copy(error = e.message ?: "Sync failed") }
         } finally {
@@ -111,7 +131,7 @@ class Whoop(context: Context, private val store: Store) {
             val (items, token) = parse(get(path + query))
             all += items
             next = token
-        } while (next != null && all.size < 500)
+        } while (next != null && all.size < 1000)
         return all
     }
 
@@ -126,6 +146,7 @@ class Whoop(context: Context, private val store: Store) {
                 when (val code = conn.responseCode) {
                     200 -> return conn.inputStream.bufferedReader().readText()
                     401 -> Unit // token revoked or expired early: refresh once and retry
+                    403 -> throw IOException("WHOOP denied access to $pathAndQuery (missing scope?)")
                     429 -> throw IOException("WHOOP rate limit reached — try again in a minute.")
                     else -> throw IOException("WHOOP returned $code")
                 }
@@ -188,6 +209,6 @@ class Whoop(context: Context, private val store: Store) {
         const val TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token"
         const val API_BASE = "https://api.prod.whoop.com/developer"
         const val REDIRECT_URI = "aarogya://whoop-callback"
-        const val SCOPES = "offline read:cycles read:workout"
+        const val SCOPES = "offline read:cycles read:workout read:sleep"
     }
 }

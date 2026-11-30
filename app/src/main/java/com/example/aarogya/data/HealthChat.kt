@@ -28,6 +28,8 @@ data class HealthSnapshot(
     val foodTable: List<Food>,
     /** Activities in the last 7 days (WHOOP workouts and logged activities), oldest first. */
     val activities: List<ActivityLine> = emptyList(),
+    /** WHOOP sleep for the last 7 days (dated by wake-up), oldest first. */
+    val sleep: List<SleepDay> = emptyList(),
 )
 
 data class ActivityLine(val day: LocalDate, val name: String, val kcal: Double, val minutes: Int?, val fromWhoop: Boolean)
@@ -44,18 +46,18 @@ object HealthChat {
     fun answer(question: String, s: HealthSnapshot): String? {
         val q = " " + question.lowercase().replace(Regex("[^a-z0-9 ]"), " ") + " "
         return when {
+            has(q, " sleep", " slept", " nap", " bedtime", " rem ", " deep sleep", " tired", " rest ") -> sleep(s)
             has(q, " weight", " weigh", " kg ", " lost ", " lose ", " gained ", " heavier", " lighter") -> weight(s)
             has(q, " what should i eat", " suggest", " recommend", " ideas", " what can i eat", " what to eat") -> suggest(s)
             has(q, " activit", " workout", " exercise", " sport", " walk", " run", " gym", " badminton", " trained", " training", " active ") -> activities(q, s)
             has(q, " left ", " remaining", " how much more", " how many more", " can i still", " budget") -> remaining(s)
             has(q, " what did i eat", " what have i eaten", " what i ate", " my meals", " eaten today", " ate today", " list ") -> todaysFoods(s)
             has(q, " biggest", " most calories", " top food", " source", " main food", " eat the most", " eat most") -> biggest(s)
-            has(q, " food type", " category", " categories", " kind of food", " types of food", " carbs", " grains") -> types(s)
+            has(q, " protein", " carb ", " carbs ", " carbohydrate", " fat ", " sugar", " sodium", " fiber", " fibre", " vitamin", " macro", " nutrient") -> nutrients(s)
+            has(q, " food type", " category", " categories", " kind of food", " types of food", " grains") -> types(s)
             has(q, " week", " 7 days", " seven days", " lately", " recently", " average") -> week(s)
             has(q, " overall", " all time", " since i started", " so far in total", " progress", " trend") -> overall(s)
             has(q, " today", " doing", " deficit", " surplus", " balance", " burned", " burnt", " calories in", " how am i") -> today(s)
-            has(q, " protein", " carb ", " fat ", " sugar", " sodium", " fiber", " fibre", " vitamin", " macro") ->
-                "Aarogya tracks calories only, so I don't have protein, carb or fat numbers for your meals."
             else -> null
         }
     }
@@ -69,6 +71,32 @@ object HealthChat {
         val net = s.todayIn - out
         return "$base You've burned ${n(out)} kcal (${s.burnSource}), so you're at a " +
             (if (net <= 0) "deficit of ${n(-net)} kcal." else "surplus of ${n(net)} kcal.")
+    }
+
+    private fun sleep(s: HealthSnapshot): String {
+        if (s.sleep.isEmpty()) return "I don't have sleep data. Connect WHOOP in Settings (with sleep access) and it syncs every time you open the app."
+        val last = s.sleep.last()
+        val night = last.night
+        val lastLine = when {
+            night == null -> "On ${last.day.format(DateTimeFormatter.ofPattern("EEE d MMM"))} WHOOP only has naps (${hoursMinutes(last.totalAsleepMs)})."
+            else -> (if (last.day == s.today) "Last night" else "On the night before ${last.day.format(DateTimeFormatter.ofPattern("EEE d MMM"))}") +
+                " you slept ${hoursMinutes(night.asleepMs)}" +
+                (night.neededMs?.let { " of the ${hoursMinutes(it)} WHOOP said you needed" } ?: "") +
+                (night.performance?.let { " (sleep performance ${it.roundToInt()}%)" } ?: "") + "." +
+                " Deep ${hoursMinutes(night.deepMs)}, REM ${hoursMinutes(night.remMs)}."
+        }
+        val avg = SleepDay.averageMs(s.sleep)
+        val nights = s.sleep.count { it.night != null }
+        return lastLine + (avg?.let { " Over the last $nights night${if (nights == 1) "" else "s"} you averaged ${hoursMinutes(it)}." } ?: "")
+    }
+
+    private fun nutrients(s: HealthSnapshot): String {
+        val t = MacroTotals.of(s.todayFoods)
+            ?: return "None of today's foods have nutrient estimates yet. Gemini adds carbs, protein and fibre; foods from the food list don't have them."
+        val m = t.macros
+        return "Today so far: ${n(m.carbs)} g carbs, ${n(m.protein)} g protein and ${n(m.fiber)} g fibre" +
+            (if (t.complete) "." else " (from ${t.foodsWith} of ${t.foods} foods; the rest have no estimate).") +
+            " Fat, sugar and vitamins aren't tracked."
     }
 
     private fun remaining(s: HealthSnapshot): String {
@@ -175,6 +203,34 @@ object HealthChat {
         Analyzer.week(s.recent, s.restingBurn)?.let {
             appendLine("Last 7 days: average ate ${n(it.avgIn.toDouble())} kcal/day, burned ${n(it.avgOut.toDouble())} kcal/day, average ${if (it.avgNet <= 0) "deficit" else "surplus"} ${n(abs(it.avgNet).toDouble())} kcal/day.")
         }
+        // Each of the last 7 days, so the model can relate eating, burn and sleep day by day.
+        val sleepByDay = s.sleep.associateBy { it.day }
+        val totalsByDay = s.recent.associateBy { it.day }
+        val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM")
+        appendLine("Day by day (oldest first):")
+        for (back in 6 downTo 0) {
+            val d = s.today.minusDays(back.toLong())
+            val t = totalsByDay[d]
+            val parts = mutableListOf<String>()
+            if (t == null || t.kcalIn <= 0) parts += "no food logged" else parts += "ate ${n(t.kcalIn)} kcal"
+            if (t != null && Analyzer.isComplete(t, s.restingBurn)) {
+                val out = Analyzer.dayOut(t, s.restingBurn)
+                val net = t.kcalIn - out
+                parts += "burned ${n(out)} kcal"
+                parts += if (net <= 0) "deficit ${n(-net)}" else "surplus ${n(net)}"
+            }
+            sleepByDay[d]?.let { sd ->
+                sd.night?.let { nt ->
+                    parts += "slept ${hoursMinutes(nt.asleepMs)}" + (nt.performance?.let { " (performance ${it.roundToInt()}%)" } ?: "")
+                }
+                if (sd.naps.isNotEmpty()) parts += "napped ${hoursMinutes(sd.naps.sumOf { it.asleepMs })}"
+            }
+            appendLine("- ${if (back == 0) "Today" else d.format(dayFmt)}: ${parts.joinToString(", ")}.")
+        }
+        SleepDay.averageMs(s.sleep)?.let { appendLine("Average sleep over the last 7 nights: ${hoursMinutes(it)}.") }
+        MacroTotals.of(s.todayFoods)?.macros?.let { m ->
+            appendLine("Today's nutrients so far: ${n(m.carbs)} g carbs, ${n(m.protein)} g protein, ${n(m.fiber)} g fibre.")
+        }
         if (s.activities.isNotEmpty()) appendLine("Activities in the last 7 days: " + s.activities.joinToString(", ") { "${it.name} ${n(it.kcal)} kcal" } + ".")
         if (s.topFoods.isNotEmpty()) appendLine("Most eaten foods: " + s.topFoods.take(5).joinToString(", ") { "${it.name} (${it.times} times)" } + ".")
         val total = s.byCategory.sumOf { it.second }
@@ -188,5 +244,6 @@ object HealthChat {
     const val SYSTEM =
         "You are Aarogya, a friendly health assistant in a calorie-tracking app. Talk to the user as \"you\". " +
             "Answer in 1-3 short sentences. Use only the numbers in the user's data; never invent numbers or calories. " +
+            "Consider calories in, calories burned and sleep together (for example, short sleep often raises appetite). " +
             "If the data doesn't answer the question, give brief general guidance and say it's general advice."
 }

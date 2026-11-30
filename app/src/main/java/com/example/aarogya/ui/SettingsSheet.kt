@@ -225,7 +225,7 @@ private fun BackupSection(vm: MainViewModel) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Google backup (automatic)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
-                "Android backs up your foods, activities, weights, supplements and settings to your Google account about once a day " +
+                "Android backs up your foods, activities, sleep, weights, supplements and settings to your Google account about once a day " +
                     "(encrypted; needs a screen lock), and restores them when you reinstall Aarogya or set up a new phone. " +
                     "Check it under Android Settings → System → Backup. Meal photos aren't included; the file backup below has them.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -234,7 +234,7 @@ private fun BackupSection(vm: MainViewModel) {
             Text("File backup (with photos)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (s.target == null) {
                 Text(
-                    "Save your foods, activities, weights, common foods, photos and settings to a file in Google Drive, and restore them on this or a new phone.",
+                    "Save your foods, activities, sleep, weights, supplements, common foods, photos and settings to a file in Google Drive, and restore them on this or a new phone.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -249,6 +249,7 @@ private fun BackupSection(vm: MainViewModel) {
                 Text(
                     when {
                         s.busy != null -> s.busy!!
+                        s.lastBackup > 0 && System.currentTimeMillis() - s.lastBackup < 60_000 -> "Last backup just now"
                         s.lastBackup > 0 -> "Last backup " + DateUtils.getRelativeTimeSpanString(s.lastBackup, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
                         else -> "No backup yet"
                     },
@@ -292,8 +293,9 @@ private fun BackupSection(vm: MainViewModel) {
             title = { Text("Restore backup?") },
             text = {
                 Text(
-                    "Everything on this phone (foods, activities, weights, common foods, photos and settings) is replaced with the backup" +
-                        (info.created?.let { " from ${backupDate(it)}" } ?: "") + ", which has ${info.foods} food${if (info.foods == 1) "" else "s"} and ${info.photos} photo${if (info.photos == 1) "" else "s"}. This can't be undone."
+                    "Everything on this phone (foods, activities, sleep, weights, supplements, common foods, photos and settings) is replaced with the backup" +
+                        (info.created?.let { " from ${backupDate(it)}" } ?: "") + ", which has ${info.foods} food${if (info.foods == 1) "" else "s"}" +
+                        (if (info.photos > 0) " and ${info.photos} photo${if (info.photos == 1) "" else "s"}" else "") + ". This can't be undone."
                 )
             },
             confirmButton = { TextButton({ vm.confirmRestore() }) { Text("Restore") } },
@@ -318,7 +320,7 @@ private fun WhoopSection(vm: MainViewModel) {
                     Text("Not set up in this build", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(
                         "Create an app at developer-dashboard.whoop.com with redirect URI ${Whoop.REDIRECT_URI} and scopes " +
-                            "read:cycles, read:workout and offline. Then add WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET to local.properties and rebuild.",
+                            "read:cycles, read:workout, read:sleep and offline. Then add WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET to local.properties and rebuild.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -347,6 +349,17 @@ private fun WhoopSection(vm: MainViewModel) {
                         TextButton({ vm.disconnectWhoop() }) { Text("Disconnect") }
                     }
                 }
+            }
+            if (s.connected && s.sleepMissing) {
+                Text(
+                    "Sleep isn't syncing yet: this login doesn't include sleep access. Add the read:sleep scope to your app at " +
+                        "developer-dashboard.whoop.com, then reconnect. Your WHOOP history stays.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.whoopAuthUrl())) },
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Reconnect for sleep") }
             }
             s.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }

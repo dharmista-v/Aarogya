@@ -42,6 +42,7 @@ class BalanceTileService : TileService() {
             column.addContent(text("kcal", 12f, MUTED))
             column.addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(6f)).build())
             column.addContent(text(t.detail, 12f, MUTED))
+            if (t.sleep.isNotBlank()) column.addContent(text(t.sleep, 12f, MUTED))
             if (t.supplements.isNotEmpty()) {
                 column.addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
                 column.addContent(text("Supplements ${t.supplements.count { it.taken }}/${t.supplements.size}", 12f, MUTED))

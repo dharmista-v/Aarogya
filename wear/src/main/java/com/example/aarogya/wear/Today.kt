@@ -26,6 +26,8 @@ data class Today(
     val foods: List<WatchFood> = emptyList(),
     val trend: List<TrendDay> = emptyList(),
     val trendSummary: String = "",
+    /** "Slept 7h 12m · 91%" from WHOOP, or blank. */
+    val sleep: String = "",
 ) {
     companion object {
         const val PATH = "/aarogya/today"
@@ -60,6 +62,7 @@ data class Today(
                 },
                 trend = trendDays.indices.map { i -> TrendDay(trendDays[i], trendIn.getOrElse(i) { 0 }, trendOut.getOrElse(i) { 0 }) },
                 trendSummary = map.getString("trend_summary", ""),
+                sleep = map.getString("sleep", ""),
             )
         }
     }

@@ -1,5 +1,9 @@
 package com.example.aarogya.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,6 +134,7 @@ fun TrendsScreen(ui: TrendsUi, overall: OverallUi?, contentPadding: PaddingValue
                 }
             }
         }
+        if (ui.sleep.isNotEmpty()) item(key = "sleep") { SleepWeekCard(ui.sleep) }
         item(key = "hdr") { SectionTitle("Daily balance", "in · out · net") }
         items(ui.days.reversed(), key = { it.day.toString() }) { d ->
             val empty = !Analyzer.isComplete(d, ui.restingBurn)
@@ -157,6 +162,52 @@ fun TrendsScreen(ui: TrendsUi, overall: OverallUi?, contentPadding: PaddingValue
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
+        }
+    }
+}
+
+/** The week's sleep from WHOOP: average per night and hours asleep per day. */
+@Composable
+private fun SleepWeekCard(days: List<com.example.aarogya.data.SleepDay>) {
+    val today = AppTime.today()
+    val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
+    val byDay = days.associateBy { it.day }
+    val maxMs = (days.maxOfOrNull { it.totalAsleepMs } ?: 0L).coerceAtLeast(8 * 3_600_000L).toFloat()
+    val bar = androidx.compose.ui.graphics.Color(0xFF7B8BE0)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Sleep", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Stat("Avg asleep", com.example.aarogya.data.SleepDay.averageMs(days)?.let { com.example.aarogya.data.hoursMinutes(it) } ?: "–", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                val perf = days.mapNotNull { it.night?.performance }.takeIf { it.isNotEmpty() }?.average()
+                Stat("Avg performance", perf?.let { "${it.roundToInt()}%" } ?: "–", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth().height(80.dp).padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                week.forEach { d ->
+                    val ms = byDay[d]?.totalAsleepMs ?: 0L
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (ms > 0) androidx.compose.foundation.layout.Box(
+                            Modifier.width(18.dp).height((60 * ms / maxMs).dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(bar)
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                week.forEach { d ->
+                    val ms = byDay[d]?.totalAsleepMs ?: 0L
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d.format(DateTimeFormatter.ofPattern("EEE")).take(2), style = MaterialTheme.typography.labelSmall, color = muted)
+                        Text(if (ms > 0) "%.1fh".format(ms / 3_600_000.0) else "–", style = MaterialTheme.typography.labelSmall, color = muted)
+                    }
+                }
             }
         }
     }

@@ -10,24 +10,34 @@ Captured on the Android emulator with sample data.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/day.png" width="250" alt="Day screen with calories left, in, out and daily analysis"><br><sub><b>Day</b>: calories left, in / out / net and daily analysis</sub></td>
-    <td align="center"><img src="docs/screenshots/day-meals.png" width="250" alt="Day screen meals and WHOOP activities"><br><sub><b>Day</b>: meals and WHOOP activities</sub></td>
-    <td align="center"><img src="docs/screenshots/add-food.png" width="250" alt="Add food sheet with parsed items and unit pickers"><br><sub><b>Add food</b>: typed meal split into items, with units</sub></td>
+    <td align="center"><img src="docs/screenshots/day.png" width="250" alt="Day screen with calories left, in, out, deficit and carbs, protein, fibre"><br><sub><b>Day</b>: balance and nutrients</sub></td>
+    <td align="center"><img src="docs/screenshots/day-sleep.png" width="250" alt="Day screen with WHOOP sleep stages and the supplements checklist"><br><sub><b>Day</b>: sleep and supplements</sub></td>
+    <td align="center"><img src="docs/screenshots/day-meals.png" width="250" alt="Day screen meals with nutrients and a logged activity"><br><sub><b>Day</b>: meals and activities</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/foods.png" width="250" alt="Foods tab listing every logged food with Gemini, LLM and Manual tags"><br><sub><b>Foods</b>: everything logged, tagged by how it was classified</sub></td>
-    <td align="center"><img src="docs/screenshots/trends-week.png" width="250" alt="Trends this week with 7-day chart and daily balance"><br><sub><b>Trends</b>: this week</sub></td>
-    <td align="center"><img src="docs/screenshots/trends-overall.png" width="250" alt="Trends overall with estimated weight change and weekly in vs out"><br><sub><b>Trends</b>: overall</sub></td>
+    <td align="center"><img src="docs/screenshots/add-food.png" width="250" alt="Add food sheet with a typed meal split into items with units"><br><sub><b>Add food</b>: typed meal split into items</sub></td>
+    <td align="center"><img src="docs/screenshots/common-foods.png" width="250" alt="Add food sheet listing common foods with an Add button each"><br><sub><b>Add food</b>: common foods, one tap</sub></td>
+    <td align="center"><img src="docs/screenshots/foods.png" width="250" alt="Foods tab listing every logged food with nutrients and Gemini or Manual tags"><br><sub><b>Foods</b>: everything logged</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/trends-week.png" width="250" alt="Trends this week with a 7-day in vs out chart and weekly averages"><br><sub><b>Trends</b>: this week</sub></td>
+    <td align="center"><img src="docs/screenshots/trends-sleep.png" width="250" alt="Trends sleep card with average sleep and nights, and the daily balance list"><br><sub><b>Trends</b>: sleep and daily balance</sub></td>
+    <td align="center"><img src="docs/screenshots/trends-overall.png" width="250" alt="Trends overall with estimated weight change, nutrients and weekly in vs out"><br><sub><b>Trends</b>: overall</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/trends-overall2.png" width="250" alt="Overall food types and activities breakdown"><br><sub><b>Trends</b>: food types and activities</sub></td>
-    <td align="center"><img src="docs/screenshots/chat.png" width="250" alt="On-device chat answering questions from health data"><br><sub><b>Chat</b>: answers from your data, on-device</sub></td>
-    <td align="center"><img src="docs/screenshots/weight-pin.png" width="250" alt="Weight tab locked behind a PIN"><br><sub><b>Weight</b>: protected by a PIN</sub></td>
+    <td align="center"><img src="docs/screenshots/chat.png" width="250" alt="Chat answering questions about the day, sleep and nutrients from the data"><br><sub><b>Chat</b>: answers from your data</sub></td>
+    <td align="center"><img src="docs/screenshots/weight.png" width="250" alt="Weight tab with latest weight, changes and a 90-day chart"><br><sub><b>Weight</b>: from Google Health</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/settings.png" width="250" alt="Settings with meal reminders, time zone, WHOOP and Gemini"><br><sub><b>Settings</b>: reminders, time zone, WHOOP, Gemini</sub></td>
-    <td align="center"><img src="docs/screenshots/backup.png" width="250" alt="Google Drive backup with last backup, Back up now, Restore and daily backup switch"><br><sub><b>Backup</b>: Google Drive, on demand or daily</sub></td>
-    <td align="center"><img src="docs/screenshots/backup-restore.png" width="250" alt="Restore confirmation showing the backup date and food count"><br><sub><b>Restore</b>: confirm before replacing data</sub></td>
+    <td align="center"><img src="docs/screenshots/weight-pin.png" width="250" alt="Weight tab locked behind a PIN"><br><sub><b>Weight</b>: protected by a PIN</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="250" alt="Settings with daily targets and meal reminders"><br><sub><b>Settings</b>: targets and reminders</sub></td>
+    <td align="center"><img src="docs/screenshots/supplements.png" width="250" alt="Settings supplements list with times and reminder switches"><br><sub><b>Supplements</b>: daily reminders</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/backup.png" width="250" alt="Backup settings with Google backup and the file backup"><br><sub><b>Backup</b>: Google and file backup</sub></td>
+    <td align="center"><img src="docs/screenshots/backup-restore.png" width="250" alt="Restore confirmation with the backup date and food count"><br><sub><b>Restore</b>: confirm before replacing</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -35,10 +45,10 @@ Captured on the Android emulator with sample data.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/watch-today.png" width="180" alt="Watch app with today's deficit and a Log food button"><br><sub><b>Today</b>: balance, log food by voice</sub></td>
+    <td align="center"><img src="docs/screenshots/watch-today.png" width="180" alt="Watch app with today's deficit, sleep and a Log food button"><br><sub><b>Today</b>: balance, sleep, log food</sub></td>
     <td align="center"><img src="docs/screenshots/watch-food.png" width="180" alt="Watch app listing today's foods and supplements"><br><sub><b>Food and supplements</b></sub></td>
     <td align="center"><img src="docs/screenshots/watch-trends.png" width="180" alt="Watch app with a 7-day calorie chart"><br><sub><b>Last 7 days</b></sub></td>
-    <td align="center"><img src="docs/screenshots/watch-tile.png" width="180" alt="Watch tile with today's deficit"><br><sub><b>Tile</b></sub></td>
+    <td align="center"><img src="docs/screenshots/watch-tile.png" width="180" alt="Watch tile with today's deficit and sleep"><br><sub><b>Tile</b></sub></td>
   </tr>
 </table>
 
@@ -62,11 +72,13 @@ Captured on the Android emulator with sample data.
 - **Weight**: weight in kg from the Google Health API, behind a 4-digit PIN.
 - **Trends**: *This week* (7-day chart and daily balance) or *Overall* (weekly in/out, balance,
   day-of-week, food types, meals, top foods).
-- **Chat**: ask about your data. Common questions are answered exactly from your numbers; anything
+- **Chat**: ask about your data, including sleep. Common questions are answered exactly from your
+  numbers; the on-device model gets each of the last 7 days (in, out, net, sleep) as context. Anything
   else goes to an on-device model (SmolLM2 or Gemma 3), picked from the top of the Chat tab.
 
 **Also**
-- WHOOP sync on every app open for measured daily burn.
+- WHOOP sync on every app open for measured daily burn, workouts and sleep (time asleep, stages,
+  performance), shown on the Day screen and in Trends.
 - Meal reminders that only fire if that meal isn't logged yet.
 - Supplement reminders: add supplements with a dose and time in Settings; the notification has
   **Done** and **Snooze 5 min**, and the Day screen shows what you took with a 7-day record.
@@ -124,7 +136,7 @@ fine for personal use; a public release should call these APIs through a small b
 
 ### WHOOP
 Create an app at [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) with redirect
-URI `aarogya://whoop-callback` and scopes `read:cycles`, `read:workout`, `offline`. New WHOOP apps are
+URI `aarogya://whoop-callback` and scopes `read:cycles`, `read:workout`, `read:sleep`, `offline`. New WHOOP apps are
 limited to 10 connected users until approved.
 
 ### Google Health (weight)

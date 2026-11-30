@@ -1,5 +1,12 @@
 package com.example.aarogya.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.aarogya.data.SleepDay
+import com.example.aarogya.data.SleepEntry
+import com.example.aarogya.data.hoursMinutes
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Checkbox
 import com.example.aarogya.data.Supplement
@@ -98,6 +105,7 @@ fun TodayScreen(
             }
         }
         item(key = "analysis") { AnalysisCard(ui.analysis.insights) }
+        ui.sleep?.let { sleep -> item(key = "sleep") { SleepCard(sleep) } }
         if (ui.supplements.isNotEmpty()) {
             item(key = "supplements") {
                 SectionTitle("Supplements", "${ui.supplements.count { it.takenAt != null }} of ${ui.supplements.size} taken")
@@ -117,6 +125,68 @@ fun TodayScreen(
             }
             items(ui.whoopWorkouts, key = { "w${it.id}" }) { WhoopWorkoutRow(it) }
             items(ui.burns, key = { "b${it.id}" }) { BurnRow(it, onDeleteBurn) }
+        }
+    }
+}
+
+/** Last night from WHOOP: time asleep, the stage split and WHOOP's scores, plus naps. */
+@Composable
+private fun SleepCard(d: SleepDay) {
+    SectionTitle("Sleep", "WHOOP")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            val night = d.night
+            if (night != null) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(hoursMinutes(night.asleepMs), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "asleep" + (night.neededMs?.let { " of ${hoursMinutes(it)} needed" } ?: ""),
+                        Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val timeFmt = DateTimeFormatter.ofPattern("h:mm a")
+                fun t(ms: Long) = Instant.ofEpochMilli(ms).atZone(AppTime.zone).format(timeFmt)
+                Text(
+                    listOfNotNull(
+                        "${t(night.start)} – ${t(night.end)}",
+                        night.performance?.let { "performance ${it.roundToInt()}%" },
+                        night.efficiency?.let { "efficiency ${it.roundToInt()}%" },
+                    ).joinToString(" · "),
+                    Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SleepStages(night, Modifier.padding(top = 12.dp))
+            }
+            if (d.naps.isNotEmpty()) Text(
+                "Naps: " + d.naps.joinToString(", ") { hoursMinutes(it.asleepMs) },
+                Modifier.padding(top = if (night != null) 10.dp else 0.dp), style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** Stage split as one bar (deep, REM, light, awake) with a legend. */
+@Composable
+private fun SleepStages(e: SleepEntry, modifier: Modifier = Modifier) {
+    val stages = listOf(
+        Triple("Deep", e.deepMs, Color(0xFF5B6CD9)),
+        Triple("REM", e.remMs, Color(0xFF9B7BD9)),
+        Triple("Light", e.lightMs, Color(0xFF8FB4E8)),
+        Triple("Awake", e.awakeMs, MaterialTheme.colorScheme.outlineVariant),
+    ).filter { it.second > 0 }
+    val total = stages.sumOf { it.second }.coerceAtLeast(1)
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
+            stages.forEach { (_, ms, color) -> Box(Modifier.weight(ms.toFloat() / total).fillMaxHeight().background(color)) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            stages.forEach { (name, ms, color) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                    Spacer(Modifier.width(4.dp))
+                    Text("$name ${hoursMinutes(ms)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.example.aarogya.whoop
 
 import com.example.aarogya.data.AppTime
+import com.example.aarogya.data.SleepEntry
 import com.example.aarogya.data.WhoopDay
 import com.example.aarogya.data.WhoopWorkout
 import org.json.JSONObject
@@ -66,6 +67,52 @@ object WhoopParser {
                         minutes = end?.let { Duration.between(start, it).toMinutes().toInt() }?.takeIf { it > 0 },
                         avgHeartRate = score.optInt("average_heart_rate").takeIf { it > 0 },
                         distanceMeters = score.optDouble("distance_meter").takeIf { !it.isNaN() && it > 0 },
+                    )
+                )
+            }
+        }
+        return Page(items, root.optString("next_token").takeIf { it.isNotEmpty() && it != "null" })
+    }
+
+    /**
+     * Sleeps (nights and naps). Dated by when you woke up, in the tracking time zone. Unscored sleeps
+     * (still processing, or too short) have no stage breakdown and are skipped.
+     */
+    fun sleeps(json: String, zone: ZoneId = AppTime.zone): Page<SleepEntry> {
+        val root = JSONObject(json)
+        val records = root.optJSONArray("records")
+        val items = buildList {
+            if (records != null) for (i in 0 until records.length()) {
+                val r = records.getJSONObject(i)
+                if (r.optString("score_state") != "SCORED") continue
+                val score = r.optJSONObject("score") ?: continue
+                val stages = score.optJSONObject("stage_summary") ?: continue
+                val start = Instant.parse(r.getString("start"))
+                val end = r.optString("end").takeIf { it.isNotEmpty() && it != "null" }?.let(Instant::parse) ?: continue
+                val need = score.optJSONObject("sleep_needed")
+                fun d(o: JSONObject, k: String) = o.optDouble(k).takeUnless { it.isNaN() }
+                fun ms(k: String) = stages.optLong(k, 0)
+                add(
+                    SleepEntry(
+                        id = r.get("id").toString(),
+                        day = end.atZone(zone).toLocalDate(),
+                        start = start.toEpochMilli(),
+                        end = end.toEpochMilli(),
+                        nap = r.optBoolean("nap", false),
+                        inBedMs = ms("total_in_bed_time_milli"),
+                        awakeMs = ms("total_awake_time_milli"),
+                        lightMs = ms("total_light_sleep_time_milli"),
+                        deepMs = ms("total_slow_wave_sleep_time_milli"),
+                        remMs = ms("total_rem_sleep_time_milli"),
+                        performance = d(score, "sleep_performance_percentage"),
+                        efficiency = d(score, "sleep_efficiency_percentage"),
+                        consistency = d(score, "sleep_consistency_percentage"),
+                        respiratoryRate = d(score, "respiratory_rate"),
+                        neededMs = need?.let {
+                            it.optLong("baseline_milli") + it.optLong("need_from_sleep_debt_milli") +
+                                it.optLong("need_from_recent_strain_milli") + it.optLong("need_from_recent_nap_milli")
+                        }?.takeIf { it > 0 },
+                        disturbances = stages.optInt("disturbance_count", -1).takeIf { it >= 0 },
                     )
                 )
             }

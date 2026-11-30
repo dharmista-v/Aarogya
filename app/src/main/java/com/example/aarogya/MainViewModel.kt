@@ -1,5 +1,6 @@
 package com.example.aarogya
 
+import com.example.aarogya.data.SleepDay
 import com.example.aarogya.data.Supplement
 import com.example.aarogya.data.SupplementDay
 import com.example.aarogya.reminders.SupplementReminders
@@ -73,9 +74,17 @@ data class DayUi(
     val analysis: DayAnalysis,
     val whoopWorkouts: List<WhoopWorkout> = emptyList(),
     val supplements: List<SupplementDay> = emptyList(),
+    val sleep: SleepDay? = null,
 )
 
-data class TrendsUi(val days: List<DayTotals>, val week: Analyzer.WeekSummary?, val restingBurn: Int, val goal: Int)
+data class TrendsUi(
+    val days: List<DayTotals>,
+    val week: Analyzer.WeekSummary?,
+    val restingBurn: Int,
+    val goal: Int,
+    /** WHOOP sleep for the last 7 days, oldest first (days without sleep data are missing). */
+    val sleep: List<SleepDay> = emptyList(),
+)
 
 /** One chat bubble. [fromData] answers are computed exactly; LLM ones are marked as possibly inaccurate. */
 data class ChatMessage(
@@ -234,13 +243,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val recent = store.totals(d.minusDays(14), d.minusDays(1))
         val whoopDay = store.whoopDay(d)
         val workouts = store.whoopWorkouts(d)
-        DayUi(d, foods, burns, Analyzer.analyze(foods, burns, s, recent, d == AppTime.today(), whoopDay, workouts), workouts, store.supplementDay(d))
+        DayUi(d, foods, burns, Analyzer.analyze(foods, burns, s, recent, d == AppTime.today(), whoopDay, workouts), workouts, store.supplementDay(d), store.sleepDay(d))
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val trends: StateFlow<TrendsUi?> = combine(store.version, settings) { _, s ->
         val today = AppTime.today()
         val days = store.totals(today.minusDays(13), today)
-        TrendsUi(days, Analyzer.week(days.takeLast(7), s.restingBurn), s.restingBurn, s.goal)
+        TrendsUi(days, Analyzer.week(days.takeLast(7), s.restingBurn), s.restingBurn, s.goal, SleepDay.of(store.sleeps(today.minusDays(6), today)))
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val overall: StateFlow<OverallUi?> = combine(store.version, settings) { _, s ->
@@ -383,6 +392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 store.whoopWorkouts(d).map { ActivityLine(d, it.sport, it.kcal, it.minutes, fromWhoop = true) } +
                     store.burns(d).map { ActivityLine(d, it.name, it.kcal, null, fromWhoop = false) }
             },
+            sleep = SleepDay.of(store.sleeps(today.minusDays(6), today)),
         )
     }
 

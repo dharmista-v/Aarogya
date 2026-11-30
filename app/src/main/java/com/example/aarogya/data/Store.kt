@@ -99,7 +99,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
 
     companion object {
         const val NAME = "aarogya.db"
-        const val VERSION = 9
+        const val VERSION = 10
     }
 
     /**
@@ -155,6 +155,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
         addMacroColumns(db)
         createCommonTable(db)
         createSupplementTables(db)
+        createSleepTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -166,7 +167,57 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
         if (oldVersion < 7) addMacroColumns(db)
         if (oldVersion < 8) createCommonTable(db)
         if (oldVersion < 9) createSupplementTables(db)
+        if (oldVersion < 10) createSleepTable(db)
     }
+
+    private fun createSleepTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE whoop_sleep(id TEXT PRIMARY KEY, day TEXT NOT NULL, start INTEGER NOT NULL, end_time INTEGER NOT NULL,
+               nap INTEGER NOT NULL, in_bed_ms INTEGER NOT NULL, awake_ms INTEGER NOT NULL, light_ms INTEGER NOT NULL,
+               deep_ms INTEGER NOT NULL, rem_ms INTEGER NOT NULL, performance REAL, efficiency REAL, consistency REAL,
+               respiratory REAL, needed_ms INTEGER, disturbances INTEGER)"""
+        )
+        db.execSQL("CREATE INDEX whoop_sleep_day ON whoop_sleep(day)")
+    }
+
+    /** Saves WHOOP sleeps; re-syncing a sleep overwrites it. */
+    fun saveSleeps(list: List<SleepEntry>) {
+        if (list.isEmpty()) return
+        writableDatabase.run {
+            beginTransaction()
+            try {
+                for (e in list) insertWithOnConflict("whoop_sleep", null, ContentValues().apply {
+                    put("id", e.id); put("day", e.day.toString()); put("start", e.start); put("end_time", e.end); put("nap", if (e.nap) 1 else 0)
+                    put("in_bed_ms", e.inBedMs); put("awake_ms", e.awakeMs); put("light_ms", e.lightMs); put("deep_ms", e.deepMs); put("rem_ms", e.remMs)
+                    put("performance", e.performance); put("efficiency", e.efficiency); put("consistency", e.consistency)
+                    put("respiratory", e.respiratoryRate); put("needed_ms", e.neededMs); put("disturbances", e.disturbances)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+                setTransactionSuccessful()
+            } finally {
+                endTransaction()
+            }
+        }
+        _version.value++
+    }
+
+    fun sleeps(from: LocalDate, to: LocalDate): List<SleepEntry> = readableDatabase.rawQuery(
+        """SELECT id, day, start, end_time, nap, in_bed_ms, awake_ms, light_ms, deep_ms, rem_ms, performance, efficiency,
+           consistency, respiratory, needed_ms, disturbances FROM whoop_sleep WHERE day BETWEEN ? AND ? ORDER BY start""",
+        arrayOf(from.toString(), to.toString()),
+    ).use { c ->
+        fun dbl(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
+        buildList {
+            while (c.moveToNext()) add(
+                SleepEntry(
+                    c.getString(0), LocalDate.parse(c.getString(1)), c.getLong(2), c.getLong(3), c.getInt(4) == 1,
+                    c.getLong(5), c.getLong(6), c.getLong(7), c.getLong(8), c.getLong(9),
+                    dbl(10), dbl(11), dbl(12), dbl(13), if (c.isNull(14)) null else c.getLong(14), if (c.isNull(15)) null else c.getInt(15),
+                )
+            )
+        }
+    }
+
+    fun sleepDay(day: LocalDate): SleepDay? = SleepDay.of(sleeps(day, day)).firstOrNull()
 
     private fun createSupplementTables(db: SQLiteDatabase) {
         db.execSQL(
@@ -397,6 +448,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
     fun clearWhoop() {
         writableDatabase.delete("whoop_day", null, null)
         writableDatabase.delete("whoop_workout", null, null)
+        writableDatabase.delete("whoop_sleep", null, null)
         _version.value++
     }
 
