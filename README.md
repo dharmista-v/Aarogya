@@ -26,8 +26,8 @@ Captured on the Android emulator with sample data.
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings.png" width="250" alt="Settings with meal reminders, time zone, WHOOP and Gemini"><br><sub><b>Settings</b>: reminders, time zone, WHOOP, Gemini</sub></td>
-    <td></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/backup.png" width="250" alt="Google Drive backup with last backup, Back up now, Restore and daily backup switch"><br><sub><b>Backup</b>: Google Drive, on demand or daily</sub></td>
+    <td align="center"><img src="docs/screenshots/backup-restore.png" width="250" alt="Restore confirmation showing the backup date and food count"><br><sub><b>Restore</b>: confirm before replacing data</sub></td>
   </tr>
 </table>
 
