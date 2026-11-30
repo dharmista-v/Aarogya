@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -222,6 +223,15 @@ private fun BackupSection(vm: MainViewModel) {
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Google backup (automatic)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                "Android backs up your foods, activities, weights, supplements and settings to your Google account about once a day " +
+                    "(encrypted; needs a screen lock), and restores them when you reinstall Aarogya or set up a new phone. " +
+                    "Check it under Android Settings → System → Backup. Meal photos aren't included; the file backup below has them.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            Text("File backup (with photos)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (s.target == null) {
                 Text(
                     "Save your foods, activities, weights, common foods, photos and settings to a file in Google Drive, and restore them on this or a new phone.",

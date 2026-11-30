@@ -67,8 +67,14 @@ class AarogyaApp : Application() {
                 if (googleHealth.state.value.connected) appScope.launch { googleHealth.syncSilently() }
             }
 
-            // Leaving the app re-locks the Weight tab.
-            override fun onStop(owner: LifecycleOwner) = pinLock.lock()
+            // Leaving the app re-locks the Weight tab, and folds SQLite's write-ahead log into the
+            // database file: Android's Google backup copies that file as-is.
+            override fun onStop(owner: LifecycleOwner) {
+                pinLock.lock()
+                appScope.launch(Dispatchers.IO) {
+                    runCatching { store.writableDatabase.rawQuery("PRAGMA wal_checkpoint(PASSIVE)", null).use { it.moveToFirst() } }
+                }
+            }
         })
     }
 

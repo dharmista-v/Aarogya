@@ -77,8 +77,8 @@ Captured on the Android emulator with sample data.
   checklist (ticks sync back to the phone) and a tile. **Log food** takes speech or typing and sends
   it to the phone, where Gemini works out the calories. Reminders with Done / Snooze also show on the
   watch.
-- Backup and restore through Google Drive: foods, activities, weights, common foods, photos and
-  settings go to one zip file you pick in Drive, on demand or daily.
+- Backup: automatic Google backup of your data and settings (restored on reinstall or a new phone),
+  plus an optional file backup in Drive that also keeps meal photos.
 
 ## Building
 
@@ -141,7 +141,14 @@ Cloud project:
 `UNREGISTERED_ON_API_CONSOLE` during sign-in means the package name or SHA-1 doesn't match the
 Android client.
 
-### Google Drive (backup)
+### Google backup (automatic)
+Android's own backup copies the database and settings to your Google account about once a day
+(end-to-end encrypted, so the phone needs a screen lock) and restores them when Aarogya is reinstalled
+or set up on a new phone. Check it in Android **Settings → System → Backup**. Meal photos are left out
+to stay under Google's 25 MB per-app limit; account tokens, the PIN and model downloads are never
+copied. Rules are in `app/src/main/res/xml/data_extraction_rules.xml`.
+
+### Google Drive (file backup, with photos)
 No setup needed. **Settings → Backup → Choose backup file** opens the system file picker; choose
 Google Drive and a folder. The app gets access to that one file only and overwrites it on each
 backup (Drive keeps earlier versions for a while). To restore, tap **Restore** and pick the file.

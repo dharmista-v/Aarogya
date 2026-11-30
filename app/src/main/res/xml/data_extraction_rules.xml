@@ -1,19 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android backup (Android 12+). Cloud backups go to the user's Google account and are restored when the
+  app is reinstalled or set up on a new phone; Google allows 25 MB per app, so meal photos stay out
+  (the file backup in Settings includes them). Account tokens, the Weight PIN, model downloads and the
+  file-backup choice are device-specific and are never copied.
+  disableIfNoEncryptionCapabilities: health data only leaves the phone end-to-end encrypted
+  (that needs a screen lock).
 -->
 <data-extraction-rules>
-    <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="database" path="aarogya.db" />
+        <include domain="sharedpref" path="settings.xml" />
     </cloud-backup>
-    <!--
+    <!-- Phone-to-phone transfer during setup has no size limit, so photos come along. -->
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="database" path="aarogya.db" />
+        <include domain="sharedpref" path="settings.xml" />
+        <include domain="file" path="photos/" />
     </device-transfer>
-    -->
 </data-extraction-rules>
