@@ -6,6 +6,10 @@
     <!-- Meal reminders: show notifications, and re-schedule them after the phone restarts. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Supplement reminders and their 5-minute snooze ring on time. USE_EXACT_ALARM is granted on install
+         (Android 13+); SCHEDULE_EXACT_ALARM covers Android 12. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <application
         android:name=".AarogyaApp"
@@ -38,6 +42,7 @@
         </activity>
 
         <receiver android:name=".reminders.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".reminders.SupplementReceiver" android:exported="false" />
         <receiver android:name=".reminders.RescheduleReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

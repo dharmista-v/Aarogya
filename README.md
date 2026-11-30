@@ -57,6 +57,8 @@ Captured on the Android emulator with sample data.
 **Also**
 - WHOOP sync on every app open for measured daily burn.
 - Meal reminders that only fire if that meal isn't logged yet.
+- Supplement reminders: add supplements with a dose and time in Settings; the notification has
+  **Done** and **Snooze 5 min**, and the Day screen shows what you took with a 7-day record.
 - One tracking time zone (default US Central) so travel doesn't shift days.
 - Status dots for WHOOP and Google Health next to the app name.
 - A home-screen widget with today's deficit or surplus (in minus out), updated as you log.

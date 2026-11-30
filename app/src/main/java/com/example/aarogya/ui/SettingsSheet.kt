@@ -114,6 +114,10 @@ fun SettingsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
             SectionTitle("Meal reminders")
             RemindersSection(settings.reminders, onChange = { meal, r -> vm.setReminder(meal, r) })
 
+            SectionTitle("Supplements")
+            val supplements by vm.supplements.collectAsStateWithLifecycle()
+            SupplementsSection(supplements, onSave = { vm.saveSupplement(it) }, onDelete = { vm.deleteSupplement(it) })
+
             SectionTitle("Time zone")
             TimeZoneSection(settings.timeZone, onSelect = { vm.setTimeZone(it) })
 

@@ -11,6 +11,7 @@ import com.example.aarogya.AarogyaApp
 import com.example.aarogya.classify.ClassifyWorker
 import com.example.aarogya.data.Store
 import com.example.aarogya.reminders.MealReminders
+import com.example.aarogya.reminders.SupplementReminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -151,6 +152,7 @@ class DriveBackup(private val app: AarogyaApp) {
             contents.settings?.let { app.prefs.import(it) }
 
             MealReminders.scheduleAll(app)
+            SupplementReminders.scheduleAll(app)
             if (app.store.pendingFoods().isNotEmpty()) ClassifyWorker.enqueue(app)
             update { copy(message = "Restored ${foods ?: "all"} foods from the backup.") }
             true

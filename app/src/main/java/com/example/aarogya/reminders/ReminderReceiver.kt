@@ -58,5 +58,15 @@ class ReminderReceiver : BroadcastReceiver() {
 
 /** Alarms are cleared on reboot and can drift on clock/time zone changes: schedule them again. */
 class RescheduleReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = MealReminders.scheduleAll(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                MealReminders.scheduleAll(context)
+                SupplementReminders.scheduleAll(context)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
 }

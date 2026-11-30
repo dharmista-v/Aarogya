@@ -176,6 +176,7 @@ private fun AppRoot(vm: MainViewModel) {
                             onDeleteBurn = { vm.deleteBurn(it) },
                             nutrientFill = nutrientFill?.takeIf { it.day == ui.day },
                             onFillNutrients = if (vm.canFillNutrients) ({ vm.fillNutrients(ui.day) }) else null,
+                            onMarkSupplement = { s, taken -> vm.markSupplement(s, ui.day, taken) },
                         )
                     }
                     Tab.FOODS -> allFoods?.let { foods ->

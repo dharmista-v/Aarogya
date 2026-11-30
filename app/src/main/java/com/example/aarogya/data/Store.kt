@@ -99,7 +99,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
 
     companion object {
         const val NAME = "aarogya.db"
-        const val VERSION = 8
+        const val VERSION = 9
     }
 
     /**
@@ -154,6 +154,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
         addWorkoutDetailColumns(db)
         addMacroColumns(db)
         createCommonTable(db)
+        createSupplementTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -164,6 +165,76 @@ class Store(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
         if (oldVersion < 6) addWorkoutDetailColumns(db)
         if (oldVersion < 7) addMacroColumns(db)
         if (oldVersion < 8) createCommonTable(db)
+        if (oldVersion < 9) createSupplementTables(db)
+    }
+
+    private fun createSupplementTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE supplement(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, dose TEXT NOT NULL DEFAULT '',
+               minutes INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, added TEXT NOT NULL)"""
+        )
+        // One row per supplement per day it was taken; the name is kept so history survives a delete.
+        db.execSQL(
+            """CREATE TABLE supplement_log(supplement_id INTEGER NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL, time INTEGER NOT NULL,
+               PRIMARY KEY(supplement_id, day))"""
+        )
+    }
+
+    // ---------------- Supplements ----------------
+
+    fun supplements(): List<Supplement> = readableDatabase.rawQuery(
+        "SELECT id, name, dose, minutes, enabled FROM supplement ORDER BY minutes, name", null,
+    ).use { c ->
+        buildList { while (c.moveToNext()) add(Supplement(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getInt(4) == 1)) }
+    }
+
+    fun supplement(id: Long): Supplement? = supplements().firstOrNull { it.id == id }
+
+    /** Day each supplement was added, so adherence doesn't count days before it existed. */
+    fun supplementAdded(): Map<Long, LocalDate> = readableDatabase.rawQuery("SELECT id, added FROM supplement", null).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getLong(0), LocalDate.parse(c.getString(1))) }
+    }
+
+    /** Inserts (id 0) or updates; returns the id. */
+    fun saveSupplement(s: Supplement): Long {
+        val v = ContentValues().apply {
+            put("name", s.name.trim()); put("dose", s.dose.trim()); put("minutes", s.minutes); put("enabled", if (s.enabled) 1 else 0)
+        }
+        val id = if (s.id == 0L) writableDatabase.insert("supplement", null, v.apply { put("added", AppTime.today().toString()) })
+        else s.id.also { writableDatabase.update("supplement", v, "id = ?", arrayOf(it.toString())) }
+        _version.value++
+        return id
+    }
+
+    fun deleteSupplement(id: Long) {
+        writableDatabase.delete("supplement", "id = ?", arrayOf(id.toString()))
+        _version.value++
+    }
+
+    fun markSupplement(s: Supplement, day: LocalDate, taken: Boolean, time: Long = System.currentTimeMillis()) {
+        if (taken) writableDatabase.insertWithOnConflict("supplement_log", null, ContentValues().apply {
+            put("supplement_id", s.id); put("name", s.name); put("day", day.toString()); put("time", time)
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+        else writableDatabase.delete("supplement_log", "supplement_id = ? AND day = ?", arrayOf(s.id.toString(), day.toString()))
+        _version.value++
+    }
+
+    fun supplementDoses(from: LocalDate, to: LocalDate): List<SupplementDose> = readableDatabase.rawQuery(
+        "SELECT supplement_id, day, time FROM supplement_log WHERE day BETWEEN ? AND ?", arrayOf(from.toString(), to.toString()),
+    ).use { c ->
+        buildList { while (c.moveToNext()) add(SupplementDose(c.getLong(0), LocalDate.parse(c.getString(1)), c.getLong(2))) }
+    }
+
+    /** Each supplement on [day]: taken or not, plus its last-7-days adherence. */
+    fun supplementDay(day: LocalDate): List<SupplementDay> {
+        val list = supplements()
+        if (list.isEmpty()) return emptyList()
+        val doses = supplementDoses(day.minusDays(Adherence.DAYS - 1L), day).groupBy { it.supplementId }
+        val added = supplementAdded()
+        return list.map { s ->
+            val mine = doses[s.id].orEmpty()
+            SupplementDay(s, mine.firstOrNull { it.day == day }?.time, Adherence.of(mine, day, added[s.id] ?: day))
+        }
     }
 
     private fun createCommonTable(db: SQLiteDatabase) {

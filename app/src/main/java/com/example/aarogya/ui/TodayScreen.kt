@@ -1,5 +1,10 @@
 package com.example.aarogya.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Checkbox
+import com.example.aarogya.data.Supplement
+import com.example.aarogya.data.SupplementDay
+import com.example.aarogya.reminders.ReminderTimes
 import com.example.aarogya.data.AppTime
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -73,6 +78,7 @@ fun TodayScreen(
     onUsePhoneZone: () -> Unit,
     nutrientFill: com.example.aarogya.MainViewModel.NutrientFill? = null,
     onFillNutrients: (() -> Unit)? = null,
+    onMarkSupplement: (Supplement, Boolean) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -92,6 +98,12 @@ fun TodayScreen(
             }
         }
         item(key = "analysis") { AnalysisCard(ui.analysis.insights) }
+        if (ui.supplements.isNotEmpty()) {
+            item(key = "supplements") {
+                SectionTitle("Supplements", "${ui.supplements.count { it.takenAt != null }} of ${ui.supplements.size} taken")
+            }
+            items(ui.supplements, key = { "s${it.supplement.id}" }) { SupplementRow(it, onMarkSupplement) }
+        }
 
         val byMeal = ui.foods.groupBy { it.meal }
         for (meal in Meal.entries) {
@@ -106,6 +118,32 @@ fun TodayScreen(
             items(ui.whoopWorkouts, key = { "w${it.id}" }) { WhoopWorkoutRow(it) }
             items(ui.burns, key = { "b${it.id}" }) { BurnRow(it, onDeleteBurn) }
         }
+    }
+}
+
+/** A supplement for the shown day: tick it off, see when it was taken and the last week's record. */
+@Composable
+private fun SupplementRow(d: SupplementDay, onMark: (Supplement, Boolean) -> Unit) {
+    val s = d.supplement
+    val taken = d.takenAt != null
+    Row(
+        Modifier.fillMaxWidth().clickable { onMark(s, !taken) }.padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = taken, onCheckedChange = { onMark(s, it) })
+        Column(Modifier.weight(1f)) {
+            Text(s.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            val timeFmt = DateTimeFormatter.ofPattern("h:mm a")
+            Text(
+                listOfNotNull(
+                    s.dose.takeIf { it.isNotBlank() },
+                    if (taken) "Taken " + java.time.Instant.ofEpochMilli(d.takenAt!!).atZone(AppTime.zone).format(timeFmt)
+                    else "Due " + ReminderTimes.label(s.minutes),
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(d.adherence.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -21,6 +21,7 @@ import com.example.aarogya.llm.PlateAi
 import com.example.aarogya.vision.FoodPhotos
 import com.example.aarogya.googlehealth.GoogleHealth
 import com.example.aarogya.reminders.MealReminders
+import com.example.aarogya.reminders.SupplementReminders
 import com.example.aarogya.whoop.Whoop
 import com.example.aarogya.widget.BalanceWidget
 
@@ -44,7 +45,11 @@ class AarogyaApp : Application() {
         super.onCreate()
         prefs.state // loads settings, which sets AppTime's tracking zone before anything dates data
         MealReminders.createChannel(this)
-        appScope.launch(Dispatchers.IO) { MealReminders.scheduleAll(this@AarogyaApp) }
+        SupplementReminders.createChannel(this)
+        appScope.launch(Dispatchers.IO) {
+            MealReminders.scheduleAll(this@AarogyaApp)
+            SupplementReminders.scheduleAll(this@AarogyaApp)
+        }
         // Resume classifying anything still pending from a previous session.
         appScope.launch(Dispatchers.IO) { if (store.pendingFoods().isNotEmpty()) ClassifyWorker.enqueue(this@AarogyaApp) }
         // Keep the home-screen widget in step with every food, activity, WHOOP or settings change.

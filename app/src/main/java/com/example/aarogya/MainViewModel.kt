@@ -1,5 +1,8 @@
 package com.example.aarogya
 
+import com.example.aarogya.data.Supplement
+import com.example.aarogya.data.SupplementDay
+import com.example.aarogya.reminders.SupplementReminders
 import com.example.aarogya.data.AppTime
 import com.example.aarogya.data.Macros
 import com.example.aarogya.data.CommonFood
@@ -69,6 +72,7 @@ data class DayUi(
     val burns: List<BurnEntry>,
     val analysis: DayAnalysis,
     val whoopWorkouts: List<WhoopWorkout> = emptyList(),
+    val supplements: List<SupplementDay> = emptyList(),
 )
 
 data class TrendsUi(val days: List<DayTotals>, val week: Analyzer.WeekSummary?, val restingBurn: Int, val goal: Int)
@@ -230,7 +234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val recent = store.totals(d.minusDays(14), d.minusDays(1))
         val whoopDay = store.whoopDay(d)
         val workouts = store.whoopWorkouts(d)
-        DayUi(d, foods, burns, Analyzer.analyze(foods, burns, s, recent, d == AppTime.today(), whoopDay, workouts), workouts)
+        DayUi(d, foods, burns, Analyzer.analyze(foods, burns, s, recent, d == AppTime.today(), whoopDay, workouts), workouts, store.supplementDay(d))
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val trends: StateFlow<TrendsUi?> = combine(store.version, settings) { _, s ->
@@ -443,6 +447,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         launch { app.whoop.sync() }
         launch { app.googleHealth.syncSilently() }
         MealReminders.scheduleAll(app) // reminder times are in the tracking zone
+        SupplementReminders.scheduleAll(app)
+    }
+
+    // ---------------- Supplements ----------------
+
+    val supplements: StateFlow<List<Supplement>> = store.version.map { store.supplements() }
+        .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun saveSupplement(s: Supplement) = viewModelScope.launch(Dispatchers.IO) {
+        val id = store.saveSupplement(s)
+        SupplementReminders.schedule(app, s.copy(id = id))
+    }
+
+    fun deleteSupplement(s: Supplement) = viewModelScope.launch(Dispatchers.IO) {
+        SupplementReminders.cancel(app, s.id)
+        store.deleteSupplement(s.id)
+    }
+
+    /** Ticks a supplement on or off for a day from the Day screen; clears its reminder if it's showing. */
+    fun markSupplement(s: Supplement, day: LocalDate, taken: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        store.markSupplement(s, day, taken)
+        if (taken && day == AppTime.today()) androidx.core.app.NotificationManagerCompat.from(app).cancel(SupplementReminders.notificationId(s.id))
     }
 
     // ---------------- Meal reminders ----------------
