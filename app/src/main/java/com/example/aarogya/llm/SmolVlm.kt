@@ -12,7 +12,7 @@ import java.nio.LongBuffer
 /**
  * SmolVLM-256M-Instruct over its three ONNX exports (transformers.js layout):
  * vision_encoder (512×512 image -> 64 feature vectors), embed_tokens, and decoder_model_merged.
- * The image token embeddings are replaced by the vision features, then decoding works like [SmolLm].
+ * The image token embeddings are replaced by the vision features, then decoding works like [LocalLm].
  * One un-tiled 512 px image keeps it fast enough for a phone.
  */
 class SmolVlm(visionFile: File, embedFile: File, decoderFile: File, tokenizerFile: File) : Closeable {

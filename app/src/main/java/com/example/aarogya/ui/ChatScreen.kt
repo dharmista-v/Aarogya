@@ -56,7 +56,7 @@ private val SUGGESTIONS = listOf(
     "How much weight have I lost?",
 )
 
-/** On-device health chat: exact answers from your data, SmolLM2 for everything else. */
+/** On-device health chat: exact answers from your data, the on-device model for everything else. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
@@ -105,7 +105,7 @@ fun ChatScreen(
                     }
                     if (messages.isEmpty()) {
                         Text(
-                            "Questions about your calories, foods and weight are answered exactly from your data. Anything else goes to SmolLM2 on your phone.",
+                            "Questions about your calories, foods and weight are answered exactly from your data. Anything else goes to the on-device model (SmolLM2 or Gemma 3) on your phone.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

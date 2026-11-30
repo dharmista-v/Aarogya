@@ -15,19 +15,36 @@ interface Downloadable {
     val files: List<Pair<String, String>>
 }
 
+/** Prompt format and tokenizer family of an on-device language model. */
+enum class LmFamily { SMOLLM, GEMMA }
+
 enum class ModelOption(
     override val id: String,
     override val title: String,
     val blurb: String,
     override val sizeMb: Int,
     val repo: String,
+    val family: LmFamily = LmFamily.SMOLLM,
+    /** ONNX graph file, plus its external weights file for larger exports. */
+    val modelFile: String = "model_int8.onnx",
+    val dataFile: String? = null,
 ) : Downloadable {
     STANDARD("smollm2-360m", "SmolLM2 360M", "Recommended · better at messy descriptions", 365, "HuggingFaceTB/SmolLM2-360M-Instruct"),
-    LITE("smollm2-135m", "SmolLM2 135M", "Lite · smaller and faster, less accurate", 137, "HuggingFaceTB/SmolLM2-135M-Instruct");
+    LITE("smollm2-135m", "SmolLM2 135M", "Lite · smaller and faster, less accurate", 137, "HuggingFaceTB/SmolLM2-135M-Instruct"),
+    GEMMA_1B(
+        "gemma3-1b", "Gemma 3 1B", "Google · best chat answers, slower to load", 860, "onnx-community/gemma-3-1b-it-ONNX",
+        LmFamily.GEMMA, "model_q4.onnx", "model_q4.onnx_data",
+    ),
+    GEMMA_270M(
+        "gemma3-270m", "Gemma 3 270M", "Google · compact, multilingual", 324, "onnx-community/gemma-3-270m-it-ONNX",
+        LmFamily.GEMMA, "model_q4.onnx", "model_q4.onnx_data",
+    );
 
     override val files: List<Pair<String, String>>
-        get() = listOf(
-            "https://huggingface.co/$repo/resolve/main/onnx/${ModelManager.MODEL_FILE}" to ModelManager.MODEL_FILE,
+        get() = listOfNotNull(
+            "https://huggingface.co/$repo/resolve/main/onnx/$modelFile" to modelFile,
+            // The graph refers to its weights by this exact name, so it must sit next to it.
+            dataFile?.let { "https://huggingface.co/$repo/resolve/main/onnx/$it" to it },
             "https://huggingface.co/$repo/resolve/main/${ModelManager.TOKENIZER_FILE}" to ModelManager.TOKENIZER_FILE,
         )
 }
@@ -55,7 +72,7 @@ class ModelManager(private val context: Context) {
 
     private fun dir(option: Downloadable) = File(context.getExternalFilesDir("models"), option.id)
     fun file(option: Downloadable, name: String) = File(dir(option), name)
-    fun modelFile(option: ModelOption) = file(option, MODEL_FILE)
+    fun modelFile(option: ModelOption) = file(option, option.modelFile)
     fun tokenizerFile(option: ModelOption) = file(option, TOKENIZER_FILE)
     private fun readyMarker(option: Downloadable) = File(dir(option), ".ready")
 
@@ -116,7 +133,6 @@ class ModelManager(private val context: Context) {
         prefs.getString(option.id, null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.toLongArray() ?: LongArray(0)
 
     companion object {
-        const val MODEL_FILE = "model_int8.onnx"
         const val TOKENIZER_FILE = "tokenizer.json"
     }
 }

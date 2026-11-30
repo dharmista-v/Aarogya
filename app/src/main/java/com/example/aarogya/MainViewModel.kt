@@ -287,7 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ModelOption.entries.firstOrNull { it.id == settings.value.model && app.models.status(it) == ModelStatus.Ready }
             ?: ModelOption.entries.firstOrNull { app.models.status(it) == ModelStatus.Ready }
 
-    /** Called when the Chat tab opens: load SmolLM2 in the background so it's ready for the first question. */
+    /** Called when the Chat tab opens: load the on-device model in the background so it's ready for the first question. */
     fun warmUpChat() = viewModelScope.launch {
         val model = withContext(Dispatchers.IO) { chatModel() } ?: return@launch
         if (!app.mealAi.isLoaded(model)) runCatching { app.mealAi.preload(model) }
@@ -298,7 +298,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _chat.value = emptyList()
     }
 
-    /** Exact answer from the data when the question is a known kind; otherwise SmolLM2 with the data as context. */
+    /** Exact answer from the data when the question is a known kind; otherwise the on-device model with the data as context. */
     fun ask(question: String) {
         val q = question.trim()
         if (q.isEmpty() || chatBusy) return
@@ -312,7 +312,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val model = withContext(Dispatchers.IO) { chatModel() }
             if (model == null) {
                 _chat.update {
-                    it + ChatMessage(chatId++, false, "For open questions I need the on-device AI — download SmolLM2 in Settings → On-device AI (it runs entirely on your phone).", ChatMessage.Kind.INFO)
+                    it + ChatMessage(chatId++, false, "For open questions I need an on-device model. Download SmolLM2 or Gemma 3 in Settings → On-device AI (it runs entirely on your phone).", ChatMessage.Kind.INFO)
                 }
                 return@launch
             }

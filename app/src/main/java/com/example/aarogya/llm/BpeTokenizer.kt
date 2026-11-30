@@ -12,7 +12,7 @@ class BpeTokenizer private constructor(
     private val vocab: Map<String, Int>,
     private val mergeRanks: Map<String, Int>,
     private val specialTokens: Map<String, Int>,
-) {
+) : TextTokenizer {
     private val idToToken: Array<String?> = arrayOfNulls<String>(
         maxOf(vocab.values.maxOrNull() ?: 0, specialTokens.values.maxOrNull() ?: 0) + 1
     ).also { arr ->
@@ -23,9 +23,9 @@ class BpeTokenizer private constructor(
     private val specialPattern = Regex(specialTokens.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) })
     private val cache = HashMap<String, IntArray>()
 
-    fun tokenId(token: String): Int? = specialTokens[token] ?: vocab[token]
+    override fun tokenId(token: String): Int? = specialTokens[token] ?: vocab[token]
 
-    fun encode(text: String): IntArray {
+    override fun encode(text: String): IntArray {
         val out = ArrayList<Int>(text.length / 3)
         var last = 0
         for (m in specialPattern.findAll(text)) {
@@ -37,7 +37,7 @@ class BpeTokenizer private constructor(
         return out.toIntArray()
     }
 
-    fun decode(ids: IntArray): String {
+    override fun decode(ids: IntArray): String {
         val bytes = java.io.ByteArrayOutputStream()
         for (id in ids) {
             if (id in specialIds) continue

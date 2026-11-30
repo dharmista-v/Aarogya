@@ -8,11 +8,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Keeps one SmolLM2 instance loaded and uses it to turn meal text into structured items. */
+/** Keeps one on-device language model (SmolLM2 or Gemma 3) loaded and uses it to turn meal text into structured items. */
 /** [onLoad] lets the app unload other models first to cap memory. */
 class MealAi(private val models: ModelManager, private val onLoad: () -> Unit = {}) {
     private val lock = Mutex()
-    private var loaded: Pair<ModelOption, SmolLm>? = null
+    private var loaded: Pair<ModelOption, LocalLm>? = null
     // Closing a session mid-inference crashes natively, so a release requested while busy waits for the run to end.
     private var busy = false
     private var releaseWhenIdle = false
@@ -62,11 +62,11 @@ class MealAi(private val models: ModelManager, private val onLoad: () -> Unit = 
         lock.withLock { loadLocked(option) }
     }
 
-    private fun loadLocked(option: ModelOption): SmolLm =
+    private fun loadLocked(option: ModelOption): LocalLm =
         loaded?.takeIf { it.first == option }?.second ?: run {
             loaded?.second?.close(); loaded = null
             onLoad()
-            SmolLm(models.modelFile(option), models.tokenizerFile(option)).also { loaded = option to it }
+            LocalLm(models.modelFile(option), models.tokenizerFile(option), option.family).also { loaded = option to it }
         }
 
     private suspend fun parseLocked(option: ModelOption, text: String): List<ParsedItem> {

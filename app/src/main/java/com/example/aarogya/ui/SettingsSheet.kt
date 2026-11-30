@@ -128,7 +128,7 @@ fun SettingsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
 
             SectionTitle("On-device AI")
             Text(
-                "Optional. SmolLM2 runs entirely on your phone and helps understand meal descriptions the built-in food list doesn't recognise. Calories always come from the food list or your own input.",
+                "Optional. These run entirely on your phone: they answer open questions in Chat and help understand meal descriptions the built-in food list doesn't recognise. Calories always come from the food list or your own input. Gemma 3 is Google's open model, under the Gemma Terms of Use.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
