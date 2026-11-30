@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.image.labeling.custom)
     implementation(libs.play.services.auth)
+    implementation(libs.play.services.wearable)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.org.json) // real org.json; android.jar only has stubs

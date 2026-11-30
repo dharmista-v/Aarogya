@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aarogya</string>
+    <string name="tile_label">Calorie balance</string>
+    <string name="tile_description">Today\'s deficit or surplus from Aarogya on your phone</string>
+</resources>

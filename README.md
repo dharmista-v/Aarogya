@@ -31,6 +31,17 @@ Captured on the Android emulator with sample data.
   </tr>
 </table>
 
+**Pixel Watch** (Wear OS emulator, sample data)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/watch-today.png" width="180" alt="Watch app with today's deficit and a Log food button"><br><sub><b>Today</b>: balance, log food by voice</sub></td>
+    <td align="center"><img src="docs/screenshots/watch-food.png" width="180" alt="Watch app listing today's foods and supplements"><br><sub><b>Food and supplements</b></sub></td>
+    <td align="center"><img src="docs/screenshots/watch-trends.png" width="180" alt="Watch app with a 7-day calorie chart"><br><sub><b>Last 7 days</b></sub></td>
+    <td align="center"><img src="docs/screenshots/watch-tile.png" width="180" alt="Watch tile with today's deficit"><br><sub><b>Tile</b></sub></td>
+  </tr>
+</table>
+
 ## Features
 
 **Logging food**
@@ -62,6 +73,10 @@ Captured on the Android emulator with sample data.
 - One tracking time zone (default US Central) so travel doesn't shift days.
 - Status dots for WHOOP and Google Health next to the app name.
 - A home-screen widget with today's deficit or surplus (in minus out), updated as you log.
+- A Wear OS app for Pixel Watch: today's balance, today's foods, a 7-day trend, a supplements
+  checklist (ticks sync back to the phone) and a tile. **Log food** takes speech or typing and sends
+  it to the phone, where Gemini works out the calories. Reminders with Done / Snooze also show on the
+  watch.
 - Backup and restore through Google Drive: foods, activities, weights, common foods, photos and
   settings go to one zip file you pick in Drive, on demand or daily.
 
@@ -74,7 +89,20 @@ Requirements: Android Studio with its bundled JDK, Android SDK 37, a device or e
 ./gradlew :app:assembleDebug          # build
 ./gradlew :app:installDebug           # install on a connected device
 ./gradlew :app:testDebugUnitTest      # unit tests
+./gradlew :wear:assembleDebug         # Wear OS app (wear/build/outputs/apk/debug/wear-debug.apk)
 ```
+
+### Pixel Watch
+The watch app has the same package name as the phone app and must be signed with the same key (both
+debug builds from one machine are), or the two won't see each other. To install it:
+1. On the watch: **Settings → System → About → Versions**, tap **Build number** 7 times, then
+   **Settings → Developer options → Wireless debugging** on.
+2. Tap **Pair new device** and run `adb pair <ip:port> <code>` with what the watch shows, then
+   `adb connect <ip:port>` with the address under Wireless debugging.
+3. `adb -s <ip:port> install -r wear/build/outputs/apk/debug/wear-debug.apk`.
+
+Open Aarogya on the phone once to send today's numbers; after that the phone updates the watch
+whenever you log something.
 
 Debug builds include `arm64-v8a` and `x86_64`; release builds are `arm64-v8a` only to keep the APK
 small (ONNX Runtime's native library is ~34 MB per ABI).
@@ -146,9 +174,11 @@ app/src/main/java/com/example/aarogya/
 ├── googlehealth/  Google Health weight sync
 ├── backup/        Google Drive backup and restore
 ├── reminders/     meal reminder alarms and notifications
+├── watch/         sends today's numbers to the Wear OS app, receives supplement ticks
 ├── ui/            Compose screens and components
 ├── MainActivity.kt, MainViewModel.kt, AarogyaApp.kt
 app/src/main/assets/foods.csv   nutrition table (kcal per 100 g, serving size)
+wear/                           Wear OS app: balance, supplements checklist, tile
 ```
 
 Built with Kotlin, Jetpack Compose (Material 3), plain SQLite, ONNX Runtime, ML Kit and WorkManager.

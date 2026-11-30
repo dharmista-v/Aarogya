@@ -24,6 +24,7 @@ import com.example.aarogya.reminders.MealReminders
 import com.example.aarogya.reminders.SupplementReminders
 import com.example.aarogya.whoop.Whoop
 import com.example.aarogya.widget.BalanceWidget
+import com.example.aarogya.watch.WatchSync
 
 class AarogyaApp : Application() {
     val store by lazy { Store(this) }
@@ -52,9 +53,12 @@ class AarogyaApp : Application() {
         }
         // Resume classifying anything still pending from a previous session.
         appScope.launch(Dispatchers.IO) { if (store.pendingFoods().isNotEmpty()) ClassifyWorker.enqueue(this@AarogyaApp) }
-        // Keep the home-screen widget in step with every food, activity, WHOOP or settings change.
+        // Keep the home-screen widget and the watch app in step with every food, activity, WHOOP or settings change.
         appScope.launch(Dispatchers.IO) {
-            combine(store.version, prefs.state) { _, _ -> }.collect { BalanceWidget.refresh(this@AarogyaApp) }
+            combine(store.version, prefs.state) { _, _ -> }.collect {
+                BalanceWidget.refresh(this@AarogyaApp)
+                WatchSync.push(this@AarogyaApp)
+            }
         }
         // Sync WHOOP and Google Health every time the app comes to the foreground (not on rotation or in-app navigation).
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

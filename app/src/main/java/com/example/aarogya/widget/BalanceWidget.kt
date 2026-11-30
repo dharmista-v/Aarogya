@@ -13,6 +13,7 @@ import com.example.aarogya.MainActivity
 import com.example.aarogya.R
 import com.example.aarogya.data.Analyzer
 import com.example.aarogya.data.AppTime
+import com.example.aarogya.watch.WatchSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,14 +30,13 @@ class BalanceWidget : AppWidgetProvider() {
         if (intent.action == ACTION_MIDNIGHT) refreshAsync(context) else super.onReceive(context, intent)
     }
 
-    override fun onDisabled(context: Context) {
-        context.getSystemService(AlarmManager::class.java).cancel(midnightIntent(context))
-    }
-
     private fun refreshAsync(context: Context) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { refresh(context) } finally { pending.finish() }
+            try {
+                refresh(context)
+                WatchSync.push(context) // the watch app rolls over to the new day too
+            } finally { pending.finish() }
         }
     }
 
@@ -47,13 +47,13 @@ class BalanceWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             val app = context.applicationContext as AarogyaApp
             val manager = AppWidgetManager.getInstance(app)
+            scheduleMidnight(app) // also rolls the watch app over, so it runs with or without a widget
             val ids = manager.getAppWidgetIds(ComponentName(app, BalanceWidget::class.java))
             if (ids.isEmpty()) return
             val today = AppTime.today()
             val analysis = Analyzer.analyze(app.store.foods(today), app.store.burns(today), app.prefs.state.value, emptyList(), true, app.store.whoopDay(today))
             val views = render(app, WidgetBalance.from(analysis))
             manager.updateAppWidget(ids, views)
-            scheduleMidnight(app)
         }
 
         private fun render(context: Context, b: WidgetBalance) = RemoteViews(context.packageName, R.layout.widget_balance).apply {
