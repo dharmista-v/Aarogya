@@ -1,6 +1,5 @@
 package com.example.aarogya.backup
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -17,6 +16,7 @@ import java.util.zip.ZipOutputStream
  */
 object BackupArchive {
     const val FORMAT = 1
+    const val FILE_NAME = "aarogya-backup.zip"
     const val MANIFEST = "manifest.json"
     const val DB = "aarogya.db"
     const val SETTINGS = "settings.json"
@@ -71,25 +71,14 @@ object BackupArchive {
         .put("app", "aarogya").put("format", FORMAT).put("dbVersion", dbVersion)
         .put("foods", foods).put("photos", photos).put("created", created.toString())
 
+    /** What the restore confirmation shows about a backup. */
+    data class Info(val created: Long?, val foods: Int, val photos: Int)
+
+    fun info(manifest: JSONObject) = Info(
+        created = runCatching { Instant.parse(manifest.getString("created")).toEpochMilli() }.getOrNull(),
+        foods = manifest.optInt("foods"),
+        photos = manifest.optInt("photos"),
+    )
+
     fun safeName(name: String) = name.isNotEmpty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\')
-}
-
-/** A backup file in Drive's app data folder. */
-data class DriveBackupFile(val id: String, val created: Long, val size: Long, val foods: Int?)
-
-/** Parses a Drive `files.list` response, newest first. */
-object DriveFiles {
-    fun parse(json: String): List<DriveBackupFile> {
-        val arr = JSONObject(json).optJSONArray("files") ?: JSONArray()
-        return (0 until arr.length()).mapNotNull { i ->
-            val o = arr.getJSONObject(i)
-            val created = runCatching { Instant.parse(o.getString("createdTime")).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
-            DriveBackupFile(
-                id = o.getString("id"),
-                created = created,
-                size = o.optString("size").toLongOrNull() ?: 0,
-                foods = o.optJSONObject("appProperties")?.optString("foods")?.toIntOrNull(),
-            )
-        }.sortedByDescending { it.created }
-    }
 }

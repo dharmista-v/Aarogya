@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import com.example.aarogya.data.Store
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
@@ -77,7 +78,40 @@ class GoogleHealth(private val context: Context, private val store: Store) {
 
     private suspend fun onAuthorized(result: AuthorizationResult) {
         prefs.edit { putBoolean("connected", true) }
+        if (dropExtraScopes(result)) return
         sync(result.accessToken ?: return)
+    }
+
+    /**
+     * Google sign-in returns one token carrying every scope the app was ever granted, and the Google
+     * Health API rejects tokens with any non-Health scope ("disallowed OAuth scope"). An earlier build
+     * granted drive.appdata, so if anything extra is on the token, revoke the app's whole grant and ask
+     * the user to connect again; the new consent covers only the Health scope. Returns true if it did.
+     */
+    private suspend fun dropExtraScopes(result: AuthorizationResult): Boolean {
+        val extra = result.grantedScopes.filterNot { it.startsWith("https://www.googleapis.com/auth/googlehealth.") }
+        if (extra.isEmpty()) return false
+        val token = result.accessToken ?: return false
+        val revoked = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL("https://oauth2.googleapis.com/revoke").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; doOutput = true
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    connectTimeout = 15_000; readTimeout = 15_000
+                }
+                try {
+                    conn.outputStream.use { it.write("token=${enc(token)}".toByteArray()) }
+                    conn.responseCode in 200..299
+                } finally { conn.disconnect() }
+            }.getOrDefault(false)
+        }
+        runCatching { client.clearToken(ClearTokenRequest.builder().setToken(token).build()).await() }
+        _state.value = readState().copy(
+            needsSignIn = true,
+            error = if (revoked) "Google access was reset to remove an old Drive permission. Tap Connect to sign in again."
+            else "Your Google token has extra permissions (${extra.joinToString { it.substringAfterLast('/') }}) that Google Health refuses. Remove Aarogya at myaccount.google.com/connections, then tap Connect.",
+        )
+        return true
     }
 
     /** App-open sync: no UI. If consent is needed again, flags [State.needsSignIn] instead. */
@@ -90,6 +124,7 @@ class GoogleHealth(private val context: Context, private val store: Store) {
             _state.value = readState().copy(needsSignIn = true)
             return
         }
+        if (dropExtraScopes(result)) return
         sync(result.accessToken ?: return)
     }
 

@@ -1,6 +1,5 @@
 package com.example.aarogya
 
-import com.example.aarogya.backup.DriveBackupFile
 import com.example.aarogya.data.AppTime
 import com.example.aarogya.data.Macros
 import com.example.aarogya.data.CommonFood
@@ -383,16 +382,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------- Google Drive backup ----------------
 
     val driveBackup = app.driveBackup.state
-    suspend fun beginDriveConnect(): PendingIntent? = app.driveBackup.beginConnect()
-    fun completeDriveConnect(data: Intent?) = viewModelScope.launch { app.driveBackup.completeConnect(data) }
-    fun refreshBackups() = viewModelScope.launch { app.driveBackup.refresh() }
+    fun chooseBackupFile(uri: Uri) = viewModelScope.launch { app.driveBackup.setTarget(uri) }
+    fun forgetBackupFile() = app.driveBackup.forgetTarget()
     fun backUpNow() = viewModelScope.launch { app.driveBackup.backup() }
     fun setAutoBackup(on: Boolean) = app.driveBackup.setAuto(on)
-    fun disconnectDrive() = app.driveBackup.disconnect()
+    fun pickRestoreFile(uri: Uri) = viewModelScope.launch { app.driveBackup.prepareRestore(uri) }
+    fun cancelRestore() = app.driveBackup.cancelRestore()
 
     /** Restoring may bring a different tracking time zone, so "today" is worked out again. */
-    fun restoreBackup(file: DriveBackupFile) = viewModelScope.launch {
-        if (app.driveBackup.restore(file)) _day.value = AppTime.today()
+    fun confirmRestore() = viewModelScope.launch {
+        if (app.driveBackup.confirmRestore()) _day.value = AppTime.today()
     }
 
     // ---------------- WHOOP ----------------

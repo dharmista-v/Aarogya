@@ -1,7 +1,6 @@
 package com.example.aarogya
 
 import com.example.aarogya.backup.BackupArchive
-import com.example.aarogya.backup.DriveFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -51,14 +50,11 @@ class BackupArchiveTest {
     }
 
     @Test
-    fun driveListIsNewestFirstWithFoodCount() {
-        val json = """{"files":[
-            {"id":"a","createdTime":"2026-11-01T10:00:00.000Z","size":"2048","appProperties":{"foods":"40"}},
-            {"id":"b","createdTime":"2026-11-03T10:00:00.000Z","size":"4096"}]}"""
-        val files = DriveFiles.parse(json)
-        assertEquals(listOf("b", "a"), files.map { it.id })
-        assertNull(files[0].foods)
-        assertEquals(40, files[1].foods)
-        assertEquals(2048L, files[1].size)
+    fun infoReadsDateAndCounts() {
+        val info = BackupArchive.info(BackupArchive.manifest(8, 214, 30, java.time.Instant.parse("2026-11-29T21:59:00Z")))
+        assertEquals(java.time.Instant.parse("2026-11-29T21:59:00Z").toEpochMilli(), info.created)
+        assertEquals(214, info.foods)
+        assertEquals(30, info.photos)
+        assertNull(BackupArchive.info(JSONObject()).created)
     }
 }
